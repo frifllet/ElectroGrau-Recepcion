@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#061012">
   <title>ElectroGrau · Recepción</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=9">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=91">
 </head>
 <body>
   <header class="cabecera">
@@ -90,7 +90,7 @@
       </div>
       <div class="form-separador">DATOS DE LA RECEPCIÓN</div>
       <div class="cuadricula">
-        <div><label id="etiqueta-referencia" for="referencia">Matrícula</label><input id="referencia" maxlength="70" placeholder="Ej.: 1234-ABC"></div>
+        <div id="referencia-manual-panel"><label id="etiqueta-referencia" for="referencia">Matrícula / referencia (solo recepción rápida)</label><input id="referencia" maxlength="70" placeholder="Ej.: 1234-ABC"></div>
         <div><label for="descripcion">Descripción de la avería *</label><textarea id="descripcion" rows="3" maxlength="500" placeholder="Describe el trabajo solicitado"></textarea></div>
       </div>
       <button id="crear-orden" class="boton-principal" type="button">Guardar orden de prueba en SQLite</button>
@@ -243,6 +243,6 @@
     </section>
   </main>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=9"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=91"></script>
 </body>
 </html>
