@@ -4,6 +4,7 @@ let clienteActual = null;
 let vistaConsulta = "";
 let filtroTipoCliente = "todos";
 let numeroBusqueda = 0;
+let clienteEnFicha = null;
 const el = (id) => document.getElementById(id);
 const mensaje = (valor, error = false) => {
   el("mensaje").textContent = valor;
@@ -23,14 +24,14 @@ async function solicitar(ruta, opciones) {
 }
 
 function mostrar(id) {
-  for (const destino of ["inicio-panel", "formulario", "consultas", "estado", "agenda"]) {
+  for (const destino of ["inicio-panel", "formulario", "consultas", "estado", "agenda", "ficha-cliente"]) {
     el(destino).classList.toggle("oculto", destino !== id);
   }
   window.scrollTo({top: 0, behavior: "smooth"});
 }
-function abrir(tipo) {
+function abrir(tipo, clientePreseleccionado = null) {
   tipoOrden = tipo;
-  clienteActual = null;
+  clienteActual = clientePreseleccionado;
   el("cliente-seleccionado").textContent = "Todavía no hay cliente seleccionado";
   el("titulo-form").textContent = tipo === "vehiculo" ? "Recepción de vehículo" : "Recepción de servicio";
   el("etiqueta-referencia").textContent = tipo === "vehiculo" ? "Matrícula" : "Referencia del módulo / fabricante";
@@ -39,6 +40,7 @@ function abrir(tipo) {
   el("resultados").replaceChildren();
   filtroTipoCliente = "todos";
   document.querySelectorAll(".filtro-cliente").forEach(b=>b.classList.toggle("activo",b.dataset.tipo==="todos"));
+  if (clienteActual) seleccionar(clienteActual);
   mensaje("");
   mostrar("formulario");
 }
@@ -178,7 +180,10 @@ async function cargarConsulta() {
       } else {
         const card = document.createElement("article");
         card.className = "orden";
-        card.append(texto("strong", obj.nombre));
+        const enlace=texto("button",obj.nombre+"  ↗","cliente-abrir");
+        enlace.type="button";
+        enlace.addEventListener("click",()=>abrirFicha(obj.id));
+        card.append(enlace);
         card.append(texto("p", obj.tipo + (obj.telefono ? " · " + obj.telefono : "") + (obj.nif ? " · " + obj.nif : "")));
         lista.append(card);
       }
@@ -187,6 +192,71 @@ async function cargarConsulta() {
     lista.append(texto("p", "No se pudieron cargar los datos: " + e.message, "mensaje error"));
   }
 }
+
+const camposFicha = ["nombre","tipo","nif","telefono","email","contacto","domicilio","cp","localidad","provincia"];
+function lineaFicha(contenedor,etiqueta,valor,tipo=null) {
+  const fila=document.createElement("div");fila.className="fila-ficha";
+  fila.append(texto("span",etiqueta,"etiqueta-dato"));
+  if(tipo && valor) {
+    const enlace=document.createElement("a");
+    enlace.textContent=valor;enlace.href=tipo==="tel"?"tel:"+valor.replace(/[^+\\d]/g,""):"mailto:"+valor;
+    fila.append(enlace);
+  } else fila.append(texto("strong",valor || "—"));
+  contenedor.append(fila);
+}
+async function abrirFicha(id) {
+  const bloque=el("ficha-contactos");
+  bloque.replaceChildren();
+  el("ficha-editor").classList.add("oculto");
+  el("ficha-mensaje").textContent="";
+  try {
+    const datos=await solicitar("/api/clientes/"+encodeURIComponent(id));
+    clienteEnFicha=datos.cliente;
+    const c=clienteEnFicha;
+    el("ficha-nombre").textContent=c.nombre;
+    el("ficha-tipo").textContent=c.tipo.toUpperCase()+" · Referencia interna #"+c.id;
+    lineaFicha(bloque,"NIF",c.nif);
+    lineaFicha(bloque,"Teléfono",c.telefono,"tel");
+    lineaFicha(bloque,"Email",c.email,"email");
+    lineaFicha(bloque,"Contacto",c.contacto);
+    lineaFicha(bloque,"Domicilio",c.domicilio);
+    lineaFicha(bloque,"CP / localidad",[c.cp,c.localidad].filter(Boolean).join(" "));
+    lineaFicha(bloque,"Provincia",c.provincia);
+    const lista=el("ficha-ordenes");lista.replaceChildren();
+    el("ficha-cantidad").textContent=datos.total_ordenes+" orden(es)";
+    if(!datos.ordenes.length)lista.append(texto("p","Sin órdenes asociadas todavía.","vacio"));
+    datos.ordenes.forEach(o=>lista.append(tarjetaOrden(o)));
+    mostrar("ficha-cliente");
+  } catch(e) {alert("No se pudo abrir la ficha: "+e.message);}
+}
+el("volver-clientes").addEventListener("click",()=>vista("clientes"));
+el("ficha-nueva-vehiculo").addEventListener("click",()=>abrir("vehiculo",clienteEnFicha));
+el("ficha-nueva-servicio").addEventListener("click",()=>abrir("modulo",clienteEnFicha));
+el("ficha-editar").addEventListener("click",()=>{
+  if(!clienteEnFicha)return;
+  for(const campo of camposFicha)el("editar-"+campo).value=clienteEnFicha[campo]||"";
+  el("ficha-editor").classList.remove("oculto");
+  el("ficha-editor").scrollIntoView({behavior:"smooth",block:"nearest"});
+});
+el("ficha-cancelar").addEventListener("click",()=>el("ficha-editor").classList.add("oculto"));
+el("ficha-editor").addEventListener("submit",async(ev)=>{
+  ev.preventDefault();
+  if(!clienteEnFicha)return;
+  const datos={};
+  for(const campo of camposFicha)datos[campo]=el("editar-"+campo).value;
+  try {
+    await solicitar("/api/clientes/"+clienteEnFicha.id,{
+      method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(datos)
+    });
+    const id=clienteEnFicha.id;
+    await abrirFicha(id);
+    el("ficha-mensaje").textContent="Ficha de prueba actualizada correctamente.";
+    el("ficha-mensaje").className="mensaje exito";
+  } catch(e){
+    el("ficha-mensaje").textContent=e.message;
+    el("ficha-mensaje").className="mensaje error";
+  }
+});
 function fechaActual() {
   const ahora = new Date();
   el("reloj").textContent = ahora.toLocaleDateString("es-ES", {
