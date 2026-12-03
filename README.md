@@ -1,4 +1,4 @@
-# ElectroGrau Recepción V0.4
+# ElectroGrau Recepción V0.5
 
 Prototipo local de la aplicación de gestión del taller ElectroGrau. **Solo para pruebas con datos ficticios**.
 
@@ -32,16 +32,21 @@ git pull origin main
 python -u app.py
 ```
 
-## Imágenes de marca de la V0.4
+## Imágenes de marca de la V0.5
 
 Por el momento se entregan en un ZIP aparte, ya que el flujo de edición de GitHub usado para esta revisión solo permite editar archivos de texto. Extraer `ElectroGrau_V04_imagenes.zip` dentro de la raíz del proyecto. Deben quedar:
 
 - `static/img/logo-electrograu.webp` — logo aportado por ElectroGrau, recortado sin cambiar su composición.
 - `static/img/vehiculo.webp` — imagen del botón de vehículos.
 - `static/img/ecu.webp` — imagen del botón de servicio.
+- `static/img/estado.webp` — hoja de control del estado de trabajos (V0.5).
+- `static/img/clientes.webp` — atención y confianza entre clientes (V0.5).
 
 Los recursos son provisionales y se podrán sustituir por los archivos gráficos originales de calidad de impresión. Mantener el logotipo e identidad visual consistentes.
 
 ## Seguridad
 
 Escuchar exclusivamente en 127.0.0.1 hasta implementar controles de acceso, protección CSRF, almacenamiento persistente, seguridad de sesiones y normativa de protección de datos. El repositorio debe configurarse como **privado** antes de incluir contenido confidencial. Nunca subir secretos, fichas reales ni backups al repositorio.
+
+## Imágenes V0.5
+Extraer `ElectroGrau_V05_nuevas_imagenes.zip` en la raíz: incluye `static/img/estado.webp` y `static/img/clientes.webp`.
