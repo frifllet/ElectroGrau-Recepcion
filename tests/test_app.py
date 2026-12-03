@@ -247,3 +247,29 @@ def test_v09_no_permite_edicion_invalida(cliente_api):
         "referencia": "", "descripcion": "Prueba", "estado": "Recibido"
     }).status_code == 404
     assert cliente_api.get(f"/api/ordenes/{oid}").get_json()["orden"]["estado"] == "Recibido"
+
+
+def test_v091_matricula_solo_una_vez_al_crear_vehiculo(cliente_api):
+    cliente = cliente_api.post("/api/clientes", json={"nombre": "Taller de Prueba"}).get_json()
+    r = cliente_api.post("/api/ordenes", json={
+        "cliente_id": cliente["id"], "tipo": "vehiculo",
+        "referencia": "MATRICULA ANTIGUA NO DEBE USARSE",
+        "descripcion": "Prueba de comunicación",
+        "objeto_nuevo": {"identificador": "1234-ABC", "marca": "BMW"}
+    })
+    assert r.status_code == 201
+    assert r.get_json()["referencia"] == "1234-ABC"
+    assert cliente_api.get(f"/api/objetos/{r.get_json()['objeto_id']}").get_json()["objeto"]["identificador"] == "1234-ABC"
+
+
+def test_v091_matricula_de_vehiculo_existente(cliente_api):
+    cliente = cliente_api.post("/api/clientes", json={"nombre": "Prueba"}).get_json()
+    objeto = cliente_api.post(f"/api/clientes/{cliente['id']}/objetos", json={
+        "tipo": "vehiculo", "identificador": "5678-DEF"
+    }).get_json()
+    r = cliente_api.post("/api/ordenes", json={
+        "cliente_id": cliente["id"], "tipo": "vehiculo", "objeto_id": objeto["id"],
+        "referencia": "TEXTO SOBRANTE", "descripcion": "Otra intervención"
+    })
+    assert r.status_code == 201
+    assert r.get_json()["referencia"] == "5678-DEF"
