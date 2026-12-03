@@ -238,3 +238,15 @@
 .boton-objeto{background:#304840;color:#d7ff00;border:1px solid #50725f;border-radius:7px;min-height:41px;padding:9px;text-align:left}
 .objeto-historial{margin-top:17px;border-top:1px solid #506e53;padding-top:14px}
 @media(max-width:720px){.ficha-elementos{padding:14px}.elementos-lista{grid-template-columns:1fr}}
+
+/* V0.8.2 · Confirmación tras cerrar la recepción */
+.confirmacion-orden{text-align:center;max-width:740px;margin:12px auto;padding:24px 12px}
+.confirmacion-icono{width:74px;height:74px;margin:0 auto 18px;border:3px solid #d7ff00;color:#d7ff00;border-radius:50%;display:grid;place-items:center;font-size:43px;font-weight:850}
+.confirmacion-orden h2{font-size:clamp(25px,3vw,38px);margin:8px 0 15px}
+.confirmacion-numero{font-size:clamp(26px,4vw,47px);color:#d7ff00;font-weight:900;margin:12px 0}
+.confirmacion-cliente{font-size:16px;color:#e8f4eb;margin:7px 0}
+.confirmacion-orden .secundario{max-width:570px;margin:20px auto}
+.confirmacion-acciones{display:flex;justify-content:center;flex-wrap:wrap;gap:12px}
+.confirmacion-acciones button{min-height:50px;margin:0}
+#crear-orden:disabled{opacity:.55;cursor:wait}
+@media(max-width:600px){.confirmacion-acciones{flex-direction:column}.confirmacion-acciones button{width:100%}}
