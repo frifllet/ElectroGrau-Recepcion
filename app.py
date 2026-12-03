@@ -412,16 +412,16 @@ def alta_orden():
                 (objeto_id, cliente_id, tipo)).fetchone()
             if not item:
                 return jsonify({"error": "El vehículo o módulo no pertenece a este cliente."}), 400
-            if not referencia:
-                referencia = item["identificador"] or item["vin"] or item["serie"]
+            # La referencia de una orden vinculada se toma del elemento,
+            # evitando que un texto manual anterior guarde otra matrícula.
+            referencia = item["identificador"] or item["vin"] or item["serie"]
         elif nuevo:
             campos = datos_objeto(nuevo)
             try:
                 objeto_id = insertar_objeto(db, cliente_id, tipo, campos)
             except ValueError as e:
                 return jsonify({"error": str(e)}), 400
-            if not referencia:
-                referencia = campos["identificador"] or campos["vin"] or campos["serie"]
+            referencia = campos["identificador"] or campos["vin"] or campos["serie"]
         num = db.execute(
             "SELECT COALESCE(MAX(CAST(SUBSTR(numero, 9) AS INTEGER)),0)+1 "
             "FROM ordenes WHERE numero LIKE ?", (f"OT-{anio}-%",)).fetchone()[0]
