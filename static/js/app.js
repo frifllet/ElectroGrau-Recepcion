@@ -39,6 +39,8 @@ function abrir(tipo, clientePreseleccionado = null) {
   el("referencia").placeholder = tipo === "vehiculo" ? "Ej.: 1234-ABC" : "Ej.: Bosch EDC17C10";
   actualizarCamposObjeto();
   el("busqueda").value = "";
+  el("referencia").value = "";
+  el("descripcion").value = "";
   el("resultados").replaceChildren();
   filtroTipoCliente = "todos";
   document.querySelectorAll(".filtro-cliente").forEach(b=>b.classList.toggle("activo",b.dataset.tipo==="todos"));
@@ -302,7 +304,15 @@ async function abrirHistorialObjeto(id){
   const bloque=el("objeto-historial");bloque.replaceChildren();
   try{
     const datos=await solicitar("/api/objetos/"+id);
-    bloque.append(texto("h3","Intervenciones · "+tituloObjeto(datos.objeto)));
+    bloque.append(texto("h3","Ficha técnica · "+tituloObjeto(datos.objeto)));
+    const o=datos.objeto;
+    const campos=[["Marca",o.marca],["Modelo",o.modelo],["Matrícula / referencia",o.identificador],
+      ["VIN",o.vin],["Kilómetros",o.kilometros],["Tipo de módulo",o.clase],
+      ["Referencia OEM",o.referencia_oem],["N.º de serie",o.serie],["Observaciones",o.observaciones]];
+    const ficha=document.createElement("div");ficha.className="ficha-contactos";
+    campos.filter(x=>x[1]).forEach(([etiqueta,valor])=>lineaFicha(ficha,etiqueta,valor));
+    bloque.append(ficha);
+    bloque.append(texto("h3","Intervenciones de este elemento"));
     if(!datos.ordenes.length)bloque.append(texto("p","Este elemento aún no tiene órdenes vinculadas.","vacio"));
     datos.ordenes.forEach(o=>bloque.append(tarjetaOrden(o)));
     bloque.classList.remove("oculto");
