@@ -3,50 +3,49 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#141b1c">
-  <title>ElectroGrau · Sistema de gestión técnica</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  <meta name="theme-color" content="#061012">
+  <title>ElectroGrau · Recepción</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=4">
 </head>
 <body>
   <header class="cabecera">
-    <div class="marca"><span class="marca-simbolo" aria-hidden="true">⚡</span><div><strong>Electro<span>Grau</span></strong><small>ELECTRÓNICA · DIAGNOSIS · PROGRAMACIÓN</small></div></div>
-    <div class="cabecera-derecha"><span class="estado"><span class="punto"></span> Servidor local</span><span class="etiqueta">DEMO · DATOS FICTICIOS</span></div>
+    <div class="marca">
+      <img class="logo-real" src="{{ url_for('static', filename='img/logo-electrograu.webp') }}" alt="ElectroGrau · Electrónica y programación · Diagnosis avanzada del automóvil">
+      <div class="logo-respaldo" aria-hidden="true">ELECTRO<span>GRAU</span><small>ELECTRÓNICA · PROGRAMACIÓN</small></div>
+    </div>
+    <div class="cabecera-derecha">
+      <button id="abrir-agenda" class="agenda-header" type="button" aria-label="Abrir la agenda de citas">
+        <span class="agenda-icono">▦</span><span id="reloj" class="fecha-texto"></span><strong id="hora-actual"></strong><span class="agenda-enlace">Agenda ↗</span>
+      </button>
+    </div>
   </header>
+
   <main class="contenedor">
-    <section class="intro">
-      <div><p class="sobretitulo"><span class="micro-punto"></span> CENTRO DE CONTROL · ELECTROGRAU</p><h1>Tu taller. <em>Bajo control.</em></h1><p>Recepción, laboratorio y seguimiento de trabajos, todo de un vistazo.</p></div>
-      <div class="fecha"><span id="reloj"></span><small>Versión 0.3 · Prototipo local</small></div>
-    </section>
-
-    <section id="inicio-panel">
-      <div class="seccion-titulo"><h2>¿Qué recibimos hoy?</h2><span class="etiqueta-seccion">NUEVA ORDEN <span aria-hidden="true">↗</span></span></div>
-      <div class="opciones">
-        <button id="btn-vehiculo" class="opcion opcion-vehiculo" type="button"><span class="opcion-icono">🚗</span><span class="opcion-cuerpo"><strong>Recepción de vehículo</strong><small>Diagnosis avanzada, electricidad, programación y redes CAN BUS</small></span><span class="flecha">↗</span></button>
-        <button id="btn-modulo" class="opcion opcion-modulo" type="button"><span class="opcion-icono">🔧</span><span class="opcion-cuerpo"><strong>Recepción de servicio</strong><small>Centralitas, módulos, airbag, ABS, cuadros, llaves e IMMO</small></span><span class="flecha">↗</span></button>
+    <section id="inicio-panel" class="pantalla-inicio" aria-label="Panel principal">
+      <div class="cuatro-accesos">
+        <button id="btn-vehiculo" class="gran-boton vehiculo" type="button">
+          <span class="detalle-angulo"></span><span class="fotografia"></span>
+          <span class="contenido-boton"><span class="simbolo">🚘</span><span class="textos"><small>RECEPCIÓN DE</small><strong>VEHÍCULOS</strong></span></span>
+        </button>
+        <button id="btn-modulo" class="gran-boton servicio" type="button">
+          <span class="detalle-angulo"></span><span class="fotografia"></span>
+          <span class="contenido-boton"><span class="simbolo">▣</span><span class="textos"><small>RECEPCIÓN DE</small><strong>SERVICIO</strong></span></span>
+        </button>
+        <button id="btn-estado" class="gran-boton trabajos" type="button">
+          <span class="detalle-angulo"></span>
+          <span class="contenido-boton"><span class="simbolo">☑</span><span class="textos"><small>ESTADO DE</small><strong>TRABAJOS</strong><span class="detalle-boton">En curso · Entrega · Facturar · Cobro</span></span></span>
+        </button>
+        <button id="btn-clientes" class="gran-boton clientes" type="button">
+          <span class="detalle-angulo"></span>
+          <span class="contenido-boton"><span class="simbolo">♧</span><span class="textos"><strong>CLIENTES</strong><span class="detalle-boton">Gestión y búsqueda</span></span></span>
+        </button>
       </div>
-
-      <div class="seccion-titulo"><h2>Estado del taller</h2><span>SEGUIMIENTO RÁPIDO</span></div>
-      <div class="indicadores">
-        <button class="indicador" data-vista="curso" type="button"><span class="indicador-icono">⚙️</span><strong id="trabajos-curso">0</strong><span>Trabajos en curso</span><small>Órdenes recibidas</small></button>
-        <button class="indicador" data-vista="entrega" type="button"><span class="indicador-icono">📦</span><strong>—</strong><span>Pendientes de entrega</span><small>Disponible próximamente</small></button>
-        <button class="indicador" data-vista="facturar" type="button"><span class="indicador-icono">🧾</span><strong>—</strong><span>Pendientes de facturar</span><small>Disponible próximamente</small></button>
-        <button class="indicador" data-vista="cobrar" type="button"><span class="indicador-icono">💶</span><strong>—</strong><span>Pendientes de cobro</span><small>Disponible próximamente</small></button>
-      </div>
-
-      <div class="seccion-titulo"><h2>Gestión y consultas</h2><span>ACCESO DIRECTO</span></div>
-      <div class="accesos">
-        <button class="acceso" data-vista="clientes" type="button"><span class="acceso-icono">👥</span><span><strong>Clientes</strong><small>Buscar y consultar los clientes de prueba</small></span><span class="flecha">↗</span></button>
-        <button class="acceso" data-vista="historial" type="button"><span class="acceso-icono">🕘</span><span><strong>Historial de trabajos</strong><small>Consultar órdenes por cliente, referencia o avería</small></span><span class="flecha">↗</span></button>
-      </div>
-      <section class="panel resumen-panel">
-        <div class="fila-titulo"><div><h2>Actividad reciente</h2><p class="secundario">Últimas órdenes registradas en esta sesión</p></div><button class="boton-texto" type="button" data-vista="historial">Ver historial →</button></div>
-        <div id="ordenes"><p class="vacio">Todavía no hay órdenes en esta sesión.</p></div>
-      </section>
+      <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción V0.4 · Demostración local · No introducir datos reales</p>
     </section>
 
     <section id="formulario" class="panel oculto">
-      <div class="fila-titulo"><div><p class="sobretitulo">NUEVA ORDEN DE TRABAJO</p><h2 id="titulo-form">Nueva orden</h2></div><button id="cerrar" class="boton-texto" type="button">← Volver al panel</button></div>
-      <p class="secundario">Primero selecciona un cliente existente o crea uno ficticio.</p>
+      <div class="fila-titulo"><div><p class="sobretitulo">NUEVA ORDEN DE TRABAJO</p><h2 id="titulo-form">Nueva orden</h2></div><button id="cerrar" class="boton-texto" type="button">← Volver al inicio</button></div>
+      <p class="secundario">Selecciona un cliente existente o crea uno ficticio. Esta versión no guarda los datos al reiniciar.</p>
       <label for="busqueda">Buscar cliente por nombre, NIF o teléfono</label>
       <input id="busqueda" placeholder="Escribe para buscar..." autocomplete="off">
       <div id="resultados" class="resultados"></div>
@@ -68,15 +67,50 @@
       <p id="mensaje" class="mensaje" role="status" aria-live="polite"></p>
     </section>
 
+    <section id="estado" class="panel oculto">
+      <div class="fila-titulo"><div><p class="sobretitulo">CONTROL INTERNO · DEMOSTRACIÓN</p><h2>Estado de trabajos</h2></div><button class="boton-texto volver" type="button">← Volver al inicio</button></div>
+      <p class="secundario">Vista de trabajo interna. Los indicadores aún no reflejan facturas ni cobros reales.</p>
+      <div class="subestados">
+        <button class="subestado" data-vista="curso"><span>⚙</span><strong id="trabajos-curso">0</strong><small>En curso</small></button>
+        <button class="subestado" data-vista="entrega"><span>▤</span><strong>—</strong><small>Pendientes de entrega</small></button>
+        <button class="subestado" data-vista="facturar"><span>▧</span><strong>—</strong><small>Pendientes de facturar</small></button>
+        <button class="subestado" data-vista="cobrar"><span>€</span><strong>—</strong><small>Pendientes de cobro</small></button>
+      </div>
+      <h3>Últimas órdenes de esta sesión</h3>
+      <div id="ordenes"><p class="vacio">Todavía no hay órdenes en esta sesión.</p></div>
+      <button class="boton-secundario" data-vista="historial" type="button">Consultar historial de trabajos →</button>
+    </section>
+
     <section id="consultas" class="panel oculto">
-      <div class="fila-titulo"><div><p class="sobretitulo">CONSULTAS · DEMOSTRACIÓN</p><h2 id="titulo-consultas">Historial de trabajos</h2></div><button id="cerrar-consultas" class="boton-texto" type="button">← Volver al panel</button></div>
+      <div class="fila-titulo"><div><p class="sobretitulo">CONSULTAS · DEMOSTRACIÓN</p><h2 id="titulo-consultas">Clientes</h2></div><button id="cerrar-consultas" class="boton-texto" type="button">← Volver al inicio</button></div>
       <p id="info-consultas" class="secundario"></p>
       <label for="filtro-consultas">Buscar en esta sección</label>
       <input id="filtro-consultas" placeholder="Nombre, matrícula, centralita, avería...">
       <div id="lista-consultas" class="lista-consultas"></div>
+      <button class="boton-secundario" type="button" data-vista="historial">Ver historial de trabajos →</button>
+    </section>
+
+    <section id="agenda" class="panel oculto">
+      <div class="fila-titulo"><div><p class="sobretitulo">ORGANIZACIÓN · DEMOSTRACIÓN</p><h2>Agenda de citas</h2></div><button class="boton-texto volver" type="button">← Volver al inicio</button></div>
+      <p class="secundario">Planifica las entradas previstas. Las citas de prueba se borran al reiniciar el servidor.</p>
+      <div class="agenda-layout">
+        <div class="agenda-edicion">
+          <label for="agenda-fecha">Seleccionar día</label><input type="date" id="agenda-fecha">
+          <h3>Programar una entrada ficticia</h3>
+          <label for="agenda-hora">Hora</label><input type="time" id="agenda-hora" value="09:00">
+          <label for="agenda-nombre">Nombre / taller</label><input id="agenda-nombre" maxlength="120" placeholder="Ej.: Taller Prueba">
+          <label for="agenda-concepto">Vehículo o servicio previsto</label><input id="agenda-concepto" maxlength="180" placeholder="Ej.: Diagnosis de avería CAN">
+          <button id="guardar-cita" class="boton-principal" type="button">Añadir cita de prueba</button>
+          <p id="agenda-mensaje" role="status" aria-live="polite"></p>
+        </div>
+        <div class="agenda-dia">
+          <h3 id="agenda-dia-titulo">Citas del día</h3>
+          <div id="agenda-lista"><p class="vacio">No hay citas previstas.</p></div>
+        </div>
+      </div>
     </section>
   </main>
-  <footer>ElectroGrau · V0.3 · Prototipo local sin almacenamiento permanente · No introducir datos reales</footer>
-  <script src="{{ url_for('static', filename='js/app.js') }}"></script>
+
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=4"></script>
 </body>
 </html>
