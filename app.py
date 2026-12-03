@@ -6,6 +6,7 @@ faltan autenticación, permisos, copias de seguridad verificadas y revisión RGP
 from datetime import datetime, date
 from pathlib import Path
 from hashlib import sha256
+from decimal import Decimal, InvalidOperation
 from uuid import uuid4
 import base64
 import json
@@ -518,14 +519,11 @@ def firmar_recepcion_demo(orden_id):
         return jsonify({"error": "Indica si el presupuesto está pendiente o es de precio cerrado."}), 400
     if modo == "cerrado":
         try:
-            from decimal import Decimal
             importe_decimal = Decimal(importe)
             if not importe_decimal.is_finite() or importe_decimal <= 0 or importe_decimal.as_tuple().exponent < -2:
                 raise ValueError()
-        except (ValueError, ArithmeticError, Exception) as ex:
-            if isinstance(ex, (ValueError, ArithmeticError)) or ex.__class__.__name__ == "InvalidOperation":
-                return jsonify({"error": "Introduce un importe válido con hasta dos decimales."}), 400
-            raise
+        except (ValueError, InvalidOperation):
+            return jsonify({"error": "Introduce un importe válido con hasta dos decimales."}), 400
         if not aceptado:
             return jsonify({"error": "El presupuesto cerrado necesita una aceptación expresa separada."}), 400
     else:
@@ -535,7 +533,7 @@ def firmar_recepcion_demo(orden_id):
         bruto = base64.b64decode(firma.split(",", 1)[1], validate=True)
     except (ValueError, base64.binascii.Error):
         return jsonify({"error": "Firma PNG no válida."}), 400
-    if not (80 <= len(bruto) <= 200000 and bruto[:8] == b"\\x89PNG\\r\\n\\x1a\\n"):
+    if not (80 <= len(bruto) <= 200000 and bruto[:8] == b"\x89PNG\r\n\x1a\n"):
         return jsonify({"error": "La firma debe ser una imagen PNG válida y pequeña."}), 400
     ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     with conexion() as db:
@@ -653,8 +651,8 @@ def subir_adjunto(orden_id):
         return jsonify({"error": "Selecciona un archivo."}), 400
     nombre = Path(f.filename.replace("\\\\", "/")).name[:120]
     extension = Path(nombre).suffix.lower()
-    permitidas = {".png": b"\\x89PNG\\r\\n\\x1a\\n", ".jpg": b"\\xff\\xd8\\xff",
-                  ".jpeg": b"\\xff\\xd8\\xff", ".webp": b"RIFF", ".pdf": b"%PDF-"}
+    permitidas = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff",
+                  ".jpeg": b"\xff\xd8\xff", ".webp": b"RIFF", ".pdf": b"%PDF-"}
     if extension not in permitidas:
         return jsonify({"error": "Solo imágenes PNG/JPG/WebP y PDF (máximo 8 MB)."}), 400
     contenido = f.read(8 * 1024 * 1024 + 1)
