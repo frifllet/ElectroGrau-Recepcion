@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#061012">
   <title>ElectroGrau · Recepción</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=82">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=9">
 </head>
 <body>
   <header class="cabecera">
@@ -40,7 +40,7 @@
           <span class="contenido-boton"><span class="textos"><strong>CLIENTES</strong><span class="detalle-boton">Gestión y búsqueda</span></span></span>
         </button>
       </div>
-      <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción V0.8 · SQLite local de prueba · No introducir datos reales</p>
+      <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción V0.9 · SQLite local de prueba · No introducir datos reales</p>
     </section>
 
     <section id="formulario" class="panel oculto">
@@ -119,12 +119,12 @@
       <div class="fila-titulo"><div><p class="sobretitulo">CONTROL INTERNO · DEMOSTRACIÓN</p><h2>Estado de trabajos</h2></div><button class="boton-texto volver" type="button">← Volver al inicio</button></div>
       <p class="secundario">Vista de trabajo interna. Los indicadores aún no reflejan facturas ni cobros reales.</p>
       <div class="subestados">
-        <button class="subestado" data-vista="curso"><span>⚙</span><strong id="trabajos-curso">0</strong><small>En curso</small></button>
+        <button class="subestado" data-vista="curso"><span>⚙</span><strong id="trabajos-curso">0</strong><small>Recibidos / en proceso</small></button>
         <button class="subestado" data-vista="entrega"><span>▤</span><strong>—</strong><small>Pendientes de entrega</small></button>
         <button class="subestado" data-vista="facturar"><span>▧</span><strong>—</strong><small>Pendientes de facturar</small></button>
         <button class="subestado" data-vista="cobrar"><span>€</span><strong>—</strong><small>Pendientes de cobro</small></button>
       </div>
-      <h3>Últimas órdenes registradas</h3>
+      <h3>Últimas órdenes (pulsa para abrir)</h3>
       <div id="ordenes"><p class="vacio">Todavía no hay órdenes en esta sesión.</p></div>
       <button class="boton-secundario" data-vista="historial" type="button">Consultar historial de trabajos →</button>
     </section>
@@ -183,6 +183,45 @@
       <p id="ficha-mensaje" class="mensaje" role="status" aria-live="polite"></p>
     </section>
 
+    <section id="ficha-orden" class="panel oculto">
+      <div class="fila-titulo">
+        <div><p class="sobretitulo">SEGUIMIENTO DE TRABAJOS · DEMOSTRACIÓN</p><h2 id="orden-titulo">Orden de trabajo</h2>
+          <p id="orden-cliente" class="secundario"></p></div>
+        <button id="orden-volver" class="boton-texto" type="button">← Volver al historial</button>
+      </div>
+      <div class="orden-meta">
+        <p><span>Fecha de entrada</span><strong id="orden-fecha"></strong></p>
+        <p><span>Tipo de trabajo</span><strong id="orden-tipo"></strong></p>
+        <p><span>Estado actual</span><strong id="orden-estado-actual"></strong></p>
+      </div>
+      <form id="orden-editor">
+        <div class="cuadricula">
+          <div><label for="orden-referencia">Matrícula / Referencia</label><input id="orden-referencia" maxlength="70"></div>
+          <div><label for="orden-estado">Estado del trabajo</label>
+            <select id="orden-estado">
+              <option value="Recibido">Recibido (entrada)</option>
+              <option value="En proceso">En proceso</option>
+              <option value="Finalizado">Finalizado</option>
+              <option value="Archivado">Archivado</option>
+            </select>
+          </div>
+          <div class="campo-ancho"><label for="orden-descripcion">Trabajo solicitado / avería descrita *</label>
+            <textarea id="orden-descripcion" rows="4" maxlength="500" required></textarea>
+          </div>
+        </div>
+        <p class="secundario">Puedes corregir un dato o cambiar de estado. Los cambios se guardan al pulsar el botón; no se modifica la ficha técnica del vehículo o módulo ni el número original de la orden.</p>
+        <div class="acciones-orden">
+          <button type="submit" id="orden-guardar" class="boton-principal">Guardar cambios</button>
+          <button type="button" id="orden-descartar" class="boton-secundario">Descartar cambios</button>
+        </div>
+        <p id="orden-mensaje" role="status" aria-live="polite" class="mensaje"></p>
+      </form>
+      <div class="orden-trazabilidad">
+        <h3>Historial de seguimiento</h3>
+        <div id="orden-trazabilidad-lista"></div>
+      </div>
+    </section>
+
     <section id="agenda" class="panel oculto">
       <div class="fila-titulo"><div><p class="sobretitulo">ORGANIZACIÓN · DEMOSTRACIÓN</p><h2>Agenda de citas</h2></div><button class="boton-texto volver" type="button">← Volver al inicio</button></div>
       <p class="secundario">Planifica las entradas previstas. Las citas ficticias se conservan en SQLite incluso después de reiniciar.</p>
@@ -204,6 +243,6 @@
     </section>
   </main>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=82"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=9"></script>
 </body>
 </html>
