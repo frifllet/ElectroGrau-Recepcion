@@ -192,6 +192,15 @@ function actualizarReferenciaRecepcion() {
 }
 function actualizarCamposObjeto() {
   const veh=tipoOrden==="vehiculo";
+  el("seccion-objeto-titulo").textContent=veh?"VEHÍCULO ASOCIADO":"MÓDULO ELECTRÓNICO ASOCIADO";
+  el("etiqueta-objetos").textContent=veh?"Vehículo ya registrado":"Módulo electrónico ya registrado";
+  el("filtro-objetos").placeholder=veh
+    ?"Buscar por matrícula, marca, modelo o VIN..."
+    :"Buscar fabricante, tipo, referencia OEM o número de serie...";
+  el("ayuda-recepcion-objeto").textContent=veh
+    ?"Selecciona un vehículo de este cliente o registra uno nuevo. Para una recepción rápida, deja el elemento sin seleccionar."
+    :"Selecciona un módulo de este cliente o registra uno nuevo. Para una recepción rápida, deja el elemento sin seleccionar.";
+
   el("label-obj-identificador").textContent=veh?"Matrícula / identificación":"Referencia del módulo";
   el("obj-identificador").placeholder=veh?"Ej.: 1234 ABC":"Ej.: Bosch EDC17C10";
   for(const id of ["vin","km"])el("obj-"+id+"-zona").classList.toggle("oculto",!veh);
