@@ -631,16 +631,18 @@ def crear_intervencion(orden_id):
 
 @app.get("/api/intervenciones/buscar")
 def buscar_experiencia():
-    termino = normalizar(request.args.get("q", "")[:90])
-    if not termino:
+    terminos = [normalizar(p) for p in request.args.get("q", "")[:90].split()]
+    terminos = [p for p in terminos if p]
+    if not terminos:
         return jsonify([])
     with conexion() as db:
         filas = db.execute("""SELECT i.*, o.numero, o.referencia, o.tipo, o.cliente_nombre
                            FROM intervenciones i JOIN ordenes o ON o.id=i.orden_id
                            ORDER BY i.id DESC LIMIT 2000""").fetchall()
-    filtradas = [dict(x) for x in filas if termino in normalizar(
+    filtradas = [dict(x) for x in filas if all(p in normalizar(
         " ".join(str(x[k] or "") for k in (
-            "concepto", "detalle", "categoria", "referencia", "tipo", "cliente_nombre")))]
+            "concepto", "detalle", "categoria", "referencia", "tipo", "cliente_nombre")))
+        for p in terminos)]
     return jsonify(filtradas[:40])
 
 
