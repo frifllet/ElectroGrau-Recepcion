@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#061012">
   <title>ElectroGrau · Recepción</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=10">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=11">
 </head>
 <body>
   <header class="cabecera">
@@ -71,10 +71,10 @@
       </div>
       <div id="cliente-seleccionado-panel" class="seleccionado oculto"><span id="cliente-seleccionado">Todavía no hay cliente seleccionado</span> <button id="cambiar-cliente" class="boton-texto" type="button">Cambiar cliente</button></div>
       <div id="datos-recepcion-panel" class="oculto">
-      <div class="form-separador">VEHÍCULO O MÓDULO ASOCIADO</div>
-      <p class="secundario">Selecciona un elemento de este cliente o registra uno nuevo. Si prefieres una orden rápida sin ficha técnica, deja ambas opciones vacías.</p>
+      <div id="seccion-objeto-titulo" class="form-separador">VEHÍCULO O MÓDULO ASOCIADO</div>
+      <p id="ayuda-recepcion-objeto" class="secundario">Selecciona un elemento de este cliente o registra uno nuevo. Si prefieres una orden rápida sin ficha técnica, deja ambas opciones vacías.</p>
       <div class="objetos-buscador">
-        <div class="fila-titulo objetos-cabecera"><label for="filtro-objetos">Vehículo o módulo ya registrado</label><span id="objetos-contador" class="contador">0 registrados</span></div>
+        <div class="fila-titulo objetos-cabecera"><label id="etiqueta-objetos" for="filtro-objetos">Vehículo o módulo ya registrado</label><span id="objetos-contador" class="contador">0 registrados</span></div>
         <div id="objeto-elegido-panel" class="objeto-elegido oculto">
           <div><small>ELEMENTO SELECCIONADO</small><strong id="objeto-elegido-nombre"></strong></div>
           <button type="button" id="objeto-cambiar" class="boton-texto">Cambiar elemento</button>
@@ -256,6 +256,6 @@
     </section>
   </main>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=10"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=11"></script>
 </body>
 </html>
