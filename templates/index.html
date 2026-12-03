@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#061012">
   <title>ElectroGrau · Recepción</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=7">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=8">
 </head>
 <body>
   <header class="cabecera">
@@ -40,7 +40,7 @@
           <span class="contenido-boton"><span class="textos"><strong>CLIENTES</strong><span class="detalle-boton">Gestión y búsqueda</span></span></span>
         </button>
       </div>
-      <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción V0.7 · SQLite local de prueba · No introducir datos reales</p>
+      <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción V0.8 · SQLite local de prueba · No introducir datos reales</p>
     </section>
 
     <section id="formulario" class="panel oculto">
@@ -64,6 +64,25 @@
       </div>
       <button id="guardar-cliente" class="boton-secundario" type="button">+ Crear cliente de prueba</button>
       <p id="cliente-seleccionado" class="seleccionado">Todavía no hay cliente seleccionado</p>
+      <div class="form-separador">VEHÍCULO O MÓDULO ASOCIADO</div>
+      <p class="secundario">Selecciona un elemento de este cliente o registra uno nuevo. Si prefieres una orden rápida sin ficha técnica, deja ambas opciones vacías.</p>
+      <label for="objeto-existente">Elemento ya registrado</label>
+      <select id="objeto-existente"><option value="">Nuevo elemento / sin seleccionar</option></select>
+      <div id="objeto-nuevo-panel">
+        <label class="marca-check"><input type="checkbox" id="objeto-nuevo-check"> Registrar un nuevo vehículo o módulo con esta orden</label>
+        <div id="objeto-nuevo-campos" class="cuadricula oculto">
+          <div><label id="label-obj-identificador" for="obj-identificador">Matrícula / identificación *</label><input id="obj-identificador" maxlength="70"></div>
+          <div><label for="obj-marca">Marca / fabricante</label><input id="obj-marca" maxlength="70" placeholder="Ej.: BMW / Bosch"></div>
+          <div><label for="obj-modelo">Modelo</label><input id="obj-modelo" maxlength="70" placeholder="Ej.: 525d / EDC17C10"></div>
+          <div id="obj-vin-zona"><label for="obj-vin">VIN (vehículo)</label><input id="obj-vin" maxlength="30"></div>
+          <div id="obj-km-zona"><label for="obj-kilometros">Kilómetros (vehículo)</label><input id="obj-kilometros" maxlength="20"></div>
+          <div id="obj-clase-zona"><label for="obj-clase">Tipo de módulo</label><select id="obj-clase">
+            <option value="">Seleccionar tipo</option><option>ECU</option><option>TCU</option><option>SRS / Airbag</option><option>ABS</option><option>BCM / BSI</option><option>CAS / FEM / BDC</option><option>Cuadro</option><option>IMMO</option><option>Otros</option></select></div>
+          <div id="obj-oem-zona"><label for="obj-referencia_oem">Referencia OEM</label><input id="obj-referencia_oem" maxlength="90"></div>
+          <div id="obj-serie-zona"><label for="obj-serie">Número de serie</label><input id="obj-serie" maxlength="90"></div>
+          <div class="campo-ancho"><label for="obj-observaciones">Observaciones del elemento</label><input id="obj-observaciones" maxlength="500" placeholder="Estado al recibirlo (solo datos ficticios)"></div>
+        </div>
+      </div>
       <div class="form-separador">DATOS DE LA RECEPCIÓN</div>
       <div class="cuadricula">
         <div><label id="etiqueta-referencia" for="referencia">Matrícula</label><input id="referencia" maxlength="70" placeholder="Ej.: 1234-ABC"></div>
@@ -104,6 +123,11 @@
       <div class="ficha-accesos">
         <button type="button" id="ficha-nueva-vehiculo" class="boton-secundario">+ Recepción de vehículo</button>
         <button type="button" id="ficha-nueva-servicio" class="boton-secundario">+ Recepción de servicio</button>
+      </div>
+      <div class="ficha-elementos">
+        <div class="fila-titulo"><h3>Vehículos y módulos registrados</h3><span id="ficha-elementos-cantidad" class="contador">0 elementos</span></div>
+        <div id="ficha-elementos-lista" class="elementos-lista"></div>
+        <div id="objeto-historial" class="objeto-historial oculto"></div>
       </div>
       <div class="ficha-layout">
         <div class="ficha-datos">
@@ -157,6 +181,6 @@
     </section>
   </main>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=7"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=8"></script>
 </body>
 </html>
