@@ -34,6 +34,10 @@ function abrir(tipo, clientePreseleccionado = null) {
   tipoOrden = tipo;
   clienteActual = clientePreseleccionado;
   el("cliente-seleccionado").textContent = "Todavía no hay cliente seleccionado";
+  el("cliente-seleccionado-panel").classList.add("oculto");
+  el("datos-recepcion-panel").classList.add("oculto");
+  el("alta-cliente-panel").classList.add("oculto");
+  el("mostrar-alta-cliente").classList.remove("oculto");
   el("titulo-form").textContent = tipo === "vehiculo" ? "Recepción de vehículo" : "Recepción de servicio";
   el("etiqueta-referencia").textContent = tipo === "vehiculo" ? "Matrícula" : "Referencia del módulo / fabricante";
   el("referencia").placeholder = tipo === "vehiculo" ? "Ej.: 1234-ABC" : "Ej.: Bosch EDC17C10";
@@ -68,6 +72,10 @@ function seleccionar(c) {
   el("objeto-nuevo-campos").classList.add("oculto");
   el("objeto-existente").value = "";
   el("cliente-seleccionado").textContent = "Cliente seleccionado: " + c.nombre + " · " + c.tipo;
+  el("cliente-seleccionado-panel").classList.remove("oculto");
+  el("datos-recepcion-panel").classList.remove("oculto");
+  el("alta-cliente-panel").classList.add("oculto");
+  el("mostrar-alta-cliente").classList.add("oculto");
   el("resultados").replaceChildren();
   mensaje("Cliente listo para la orden.");
   cargarObjetosRecepcion();
@@ -105,8 +113,16 @@ async function cargarObjetosRecepcion() {
   try {
     const objetos=await solicitar("/api/clientes/"+clienteId+"/objetos");
     if(revision!==revisionObjetos || clienteActual?.id!==clienteId)return;
-    objetos.filter(o=>o.tipo===tipoOrden).forEach(o=>selector.add(new Option(tituloObjeto(o),String(o.id))));
+    const disponibles=objetos.filter(o=>o.tipo===tipoOrden);
+    disponibles.forEach(o=>selector.add(new Option(tituloObjeto(o),String(o.id))));
+    if(disponibles.length===1)seleccionarObjeto(disponibles[0]);
   } catch(e){mensaje(e.message,true);}
+}
+function seleccionarObjeto(o) {
+  el("objeto-existente").value=String(o.id);
+  el("objeto-nuevo-check").checked=false;
+  el("objeto-nuevo-campos").classList.add("oculto");
+  el("referencia").value=o.identificador || o.vin || o.serie || "";
 }
 function actualizarCamposObjeto() {
   const veh=tipoOrden==="vehiculo";
@@ -118,13 +134,39 @@ function actualizarCamposObjeto() {
 el("objeto-nuevo-check").addEventListener("change",()=>{
   const nuevo=el("objeto-nuevo-check").checked;
   el("objeto-nuevo-campos").classList.toggle("oculto",!nuevo);
-  if(nuevo)el("objeto-existente").value="";
+  if(nuevo){el("objeto-existente").value="";el("referencia").value="";}
 });
-el("objeto-existente").addEventListener("change",()=>{
+el("objeto-existente").addEventListener("change",async()=>{
   if(el("objeto-existente").value){
     el("objeto-nuevo-check").checked=false;
     el("objeto-nuevo-campos").classList.add("oculto");
-  }
+    try{
+      const data=await solicitar("/api/objetos/"+encodeURIComponent(el("objeto-existente").value));
+      if(String(data.objeto.id)===el("objeto-existente").value)seleccionarObjeto(data.objeto);
+    }catch(e){mensaje(e.message,true);}
+  } else el("referencia").value="";
+});
+el("mostrar-alta-cliente").addEventListener("click",()=>{
+  el("alta-cliente-panel").classList.remove("oculto");
+  el("mostrar-alta-cliente").classList.add("oculto");
+  el("cliente-nombre").focus();
+});
+el("cancelar-alta-cliente").addEventListener("click",()=>{
+  el("alta-cliente-panel").classList.add("oculto");
+  if(!clienteActual)el("mostrar-alta-cliente").classList.remove("oculto");
+});
+el("cambiar-cliente").addEventListener("click",()=>{
+  clienteActual=null;
+  ++revisionObjetos;
+  el("cliente-seleccionado-panel").classList.add("oculto");
+  el("datos-recepcion-panel").classList.add("oculto");
+  el("alta-cliente-panel").classList.add("oculto");
+  el("mostrar-alta-cliente").classList.remove("oculto");
+  el("busqueda").value="";
+  el("resultados").replaceChildren();
+  el("objeto-existente").replaceChildren(new Option("Selecciona un cliente primero", ""));
+  mensaje("");
+  el("busqueda").focus();
 });
 el("busqueda").addEventListener("input", buscarClientes);
 document.querySelectorAll(".filtro-cliente").forEach(b => b.addEventListener("click", () => {
