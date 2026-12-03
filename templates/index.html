@@ -3,23 +3,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#101416">
+  <meta name="theme-color" content="#141b1c">
   <title>ElectroGrau · Sistema de gestión técnica</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
   <header class="cabecera">
-    <div class="marca"><span class="marca-simbolo">⚡</span><div><strong>Electro<span>Grau</span></strong><small>SISTEMA DE GESTIÓN TÉCNICA</small></div></div>
+    <div class="marca"><span class="marca-simbolo" aria-hidden="true">⚡</span><div><strong>Electro<span>Grau</span></strong><small>ELECTRÓNICA · DIAGNOSIS · PROGRAMACIÓN</small></div></div>
     <div class="cabecera-derecha"><span class="estado"><span class="punto"></span> Servidor local</span><span class="etiqueta">DEMO · DATOS FICTICIOS</span></div>
   </header>
   <main class="contenedor">
     <section class="intro">
-      <div><p class="sobretitulo">CENTRO DE CONTROL · ELECTROGRAU</p><h1>Panel principal</h1><p>Recepción, laboratorio y seguimiento del taller. Todo de un vistazo.</p></div>
-      <div class="fecha"><span id="reloj"></span><small>Versión 0.2 · Prototipo local</small></div>
+      <div><p class="sobretitulo"><span class="micro-punto"></span> CENTRO DE CONTROL · ELECTROGRAU</p><h1>Tu taller. <em>Bajo control.</em></h1><p>Recepción, laboratorio y seguimiento de trabajos, todo de un vistazo.</p></div>
+      <div class="fecha"><span id="reloj"></span><small>Versión 0.3 · Prototipo local</small></div>
     </section>
 
     <section id="inicio-panel">
-      <div class="seccion-titulo"><h2>¿Qué recibimos hoy?</h2><span>CREAR NUEVA ORDEN</span></div>
+      <div class="seccion-titulo"><h2>¿Qué recibimos hoy?</h2><span class="etiqueta-seccion">NUEVA ORDEN <span aria-hidden="true">↗</span></span></div>
       <div class="opciones">
         <button id="btn-vehiculo" class="opcion opcion-vehiculo" type="button"><span class="opcion-icono">🚗</span><span class="opcion-cuerpo"><strong>Recepción de vehículo</strong><small>Diagnosis avanzada, electricidad, programación y redes CAN BUS</small></span><span class="flecha">↗</span></button>
         <button id="btn-modulo" class="opcion opcion-modulo" type="button"><span class="opcion-icono">🔧</span><span class="opcion-cuerpo"><strong>Recepción de servicio</strong><small>Centralitas, módulos, airbag, ABS, cuadros, llaves e IMMO</small></span><span class="flecha">↗</span></button>
@@ -76,7 +76,7 @@
       <div id="lista-consultas" class="lista-consultas"></div>
     </section>
   </main>
-  <footer>ElectroGrau · V0.2 · Prototipo local sin almacenamiento permanente · No introducir datos reales</footer>
+  <footer>ElectroGrau · V0.3 · Prototipo local sin almacenamiento permanente · No introducir datos reales</footer>
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>
