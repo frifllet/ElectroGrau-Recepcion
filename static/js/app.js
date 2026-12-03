@@ -637,6 +637,10 @@ el("rf-guardar").addEventListener("click",async()=>{
     m.textContent=e.message;m.className="mensaje error";boton.disabled=false;
   }
 });
+el("rf-inicio").addEventListener("click",()=>{
+  ordenParaFirma=null;
+  mostrar("inicio-panel");
+});
 el("rf-trabajar").addEventListener("click",()=>{
   if(!ordenParaFirma)return;
   origenOrden="consultas";
