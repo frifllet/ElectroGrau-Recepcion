@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#061012">
   <title>ElectroGrau · Recepción</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=8">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=81">
 </head>
 <body>
   <header class="cabecera">
@@ -49,6 +49,8 @@
       <label for="busqueda">Buscar cliente por nombre, NIF, teléfono, email, contacto o matrícula</label>
       <input id="busqueda" placeholder="Escribe para buscar..." autocomplete="off">
       <div class="filtros-cliente" role="group" aria-label="Tipo de cliente"><button type="button" class="filtro-cliente activo" data-tipo="todos">Todos</button><button type="button" class="filtro-cliente" data-tipo="particular">Particular</button><button type="button" class="filtro-cliente" data-tipo="taller">Taller</button><button type="button" class="filtro-cliente" data-tipo="empresa">Empresa</button></div><div id="resultados" class="resultados"></div>
+      <button id="mostrar-alta-cliente" class="boton-secundario" type="button">+ Nuevo cliente</button>
+      <div id="alta-cliente-panel" class="oculto">
       <div class="form-separador">CLIENTE NUEVO · DATOS FICTICIOS</div>
       <div class="cuadricula">
         <div><label for="cliente-nombre">Nombre o razón social *</label><input id="cliente-nombre" maxlength="120" placeholder="Ej.: Taller Ejemplo"></div>
@@ -62,8 +64,11 @@
         <div><label for="cliente-localidad">Localidad</label><input id="cliente-localidad" maxlength="100" placeholder="Localidad ficticia"></div>
         <div><label for="cliente-provincia">Provincia</label><input id="cliente-provincia" maxlength="100" placeholder="Provincia"></div>
       </div>
-      <button id="guardar-cliente" class="boton-secundario" type="button">+ Crear cliente de prueba</button>
-      <p id="cliente-seleccionado" class="seleccionado">Todavía no hay cliente seleccionado</p>
+      <button id="guardar-cliente" class="boton-secundario" type="button">Guardar cliente de prueba</button>
+      <button id="cancelar-alta-cliente" class="boton-texto" type="button">Cancelar alta</button>
+      </div>
+      <div id="cliente-seleccionado-panel" class="seleccionado oculto"><span id="cliente-seleccionado">Todavía no hay cliente seleccionado</span> <button id="cambiar-cliente" class="boton-texto" type="button">Cambiar cliente</button></div>
+      <div id="datos-recepcion-panel" class="oculto">
       <div class="form-separador">VEHÍCULO O MÓDULO ASOCIADO</div>
       <p class="secundario">Selecciona un elemento de este cliente o registra uno nuevo. Si prefieres una orden rápida sin ficha técnica, deja ambas opciones vacías.</p>
       <label for="objeto-existente">Elemento ya registrado</label>
@@ -89,6 +94,7 @@
         <div><label for="descripcion">Descripción de la avería *</label><textarea id="descripcion" rows="3" maxlength="500" placeholder="Describe el trabajo solicitado"></textarea></div>
       </div>
       <button id="crear-orden" class="boton-principal" type="button">Guardar orden de prueba en SQLite</button>
+      </div>
       <p id="mensaje" class="mensaje" role="status" aria-live="polite"></p>
     </section>
 
@@ -181,6 +187,6 @@
     </section>
   </main>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=8"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=81"></script>
 </body>
 </html>
