@@ -209,3 +209,19 @@
 .cuadricula .campo-ancho{grid-column:1 / -1}
 .resultados .resultado{min-height:44px}
 @media(max-width:720px){.filtro-cliente{flex:1;min-width:80px;text-align:center}.cuadricula .campo-ancho{grid-column:auto}.panel{margin-top:0}}
+
+/* V0.7 · Ficha de cliente y acceso táctil, sin alterar portada aprobada */
+.cliente-abrir{display:block;color:#d7ff00;background:transparent;border:0;text-align:left;padding:5px 0;font-size:19px;font-weight:800;text-decoration:underline;text-decoration-color:#d7ff0066;text-underline-offset:5px;min-height:44px}
+.cliente-abrir:hover{color:#fff}
+.ficha-layout{display:grid;grid-template-columns:1fr 1.15fr;gap:21px;margin:17px 0}
+.ficha-datos,.ficha-historial,.ficha-editor{background:#101d20;border:1px solid #3e5952;border-radius:12px;padding:20px;min-width:0}
+.ficha-contactos{display:grid;gap:6px;margin:14px 0}
+.fila-ficha{display:grid;grid-template-columns:minmax(100px,32%) 1fr;gap:11px;padding:10px 0;border-bottom:1px solid #2c413f;overflow-wrap:anywhere}
+.fila-ficha .etiqueta-dato{color:#a9c5b8;font-size:13px}
+.fila-ficha strong{font-size:14px;font-weight:650;color:#fff}
+.fila-ficha a{color:var(--lima);font-size:14px;min-height:24px}
+.ficha-accesos{display:flex;flex-wrap:wrap;gap:10px;margin:16px 0}
+.ficha-accesos .boton-secundario{margin:0;min-height:48px}
+.ficha-editor{margin-top:22px}
+.contador{color:var(--lima);font-size:12px;font-weight:800}
+@media(max-width:750px){.ficha-layout{grid-template-columns:1fr}.fila-ficha{grid-template-columns:minmax(96px,36%) 1fr}.ficha-datos,.ficha-historial,.ficha-editor{padding:15px}}
