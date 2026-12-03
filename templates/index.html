@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#061012">
   <title>ElectroGrau · Recepción</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=6">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=7">
 </head>
 <body>
   <header class="cabecera">
@@ -40,7 +40,7 @@
           <span class="contenido-boton"><span class="textos"><strong>CLIENTES</strong><span class="detalle-boton">Gestión y búsqueda</span></span></span>
         </button>
       </div>
-      <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción V0.6 · SQLite local de prueba · No introducir datos reales</p>
+      <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción V0.7 · SQLite local de prueba · No introducir datos reales</p>
     </section>
 
     <section id="formulario" class="panel oculto">
@@ -96,6 +96,46 @@
       <button class="boton-secundario" type="button" data-vista="historial">Ver historial de trabajos →</button>
     </section>
 
+    <section id="ficha-cliente" class="panel oculto">
+      <div class="fila-titulo">
+        <div><p class="sobretitulo">FICHA DEL CLIENTE · DATOS DE PRUEBA</p><h2 id="ficha-nombre">Cliente</h2><p id="ficha-tipo" class="secundario"></p></div>
+        <button id="volver-clientes" type="button" class="boton-texto">← Volver a clientes</button>
+      </div>
+      <div class="ficha-accesos">
+        <button type="button" id="ficha-nueva-vehiculo" class="boton-secundario">+ Recepción de vehículo</button>
+        <button type="button" id="ficha-nueva-servicio" class="boton-secundario">+ Recepción de servicio</button>
+      </div>
+      <div class="ficha-layout">
+        <div class="ficha-datos">
+          <h3>Datos de contacto y fiscales</h3>
+          <div id="ficha-contactos" class="ficha-contactos"></div>
+          <button type="button" id="ficha-editar" class="boton-secundario">Editar ficha de prueba</button>
+        </div>
+        <div class="ficha-historial">
+          <div class="fila-titulo"><h3>Historial de trabajos</h3><span id="ficha-cantidad" class="contador">0 órdenes</span></div>
+          <div id="ficha-ordenes"></div>
+        </div>
+      </div>
+      <form id="ficha-editor" class="ficha-editor oculto">
+        <h3>Modificar datos del cliente ficticio</h3>
+        <div class="cuadricula">
+          <div><label for="editar-nombre">Nombre o razón social *</label><input id="editar-nombre" required maxlength="120"></div>
+          <div><label for="editar-tipo">Tipo</label><select id="editar-tipo"><option value="particular">Particular</option><option value="taller">Taller</option><option value="empresa">Empresa</option></select></div>
+          <div><label for="editar-nif">NIF</label><input id="editar-nif" maxlength="20"></div>
+          <div><label for="editar-telefono">Teléfono</label><input id="editar-telefono" maxlength="30"></div>
+          <div><label for="editar-email">Email</label><input id="editar-email" type="email" maxlength="150"></div>
+          <div><label for="editar-contacto">Persona de contacto</label><input id="editar-contacto" maxlength="100"></div>
+          <div class="campo-ancho"><label for="editar-domicilio">Domicilio fiscal</label><input id="editar-domicilio" maxlength="200"></div>
+          <div><label for="editar-cp">Código postal</label><input id="editar-cp" maxlength="12"></div>
+          <div><label for="editar-localidad">Localidad</label><input id="editar-localidad" maxlength="100"></div>
+          <div><label for="editar-provincia">Provincia</label><input id="editar-provincia" maxlength="100"></div>
+        </div>
+        <button type="submit" class="boton-principal">Guardar cambios</button>
+        <button type="button" id="ficha-cancelar" class="boton-secundario">Cancelar</button>
+      </form>
+      <p id="ficha-mensaje" class="mensaje" role="status" aria-live="polite"></p>
+    </section>
+
     <section id="agenda" class="panel oculto">
       <div class="fila-titulo"><div><p class="sobretitulo">ORGANIZACIÓN · DEMOSTRACIÓN</p><h2>Agenda de citas</h2></div><button class="boton-texto volver" type="button">← Volver al inicio</button></div>
       <p class="secundario">Planifica las entradas previstas. Las citas ficticias se conservan en SQLite incluso después de reiniciar.</p>
@@ -117,6 +157,6 @@
     </section>
   </main>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=6"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=7"></script>
 </body>
 </html>
