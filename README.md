@@ -1,4 +1,4 @@
-# ElectroGrau Recepción V0.7
+# ElectroGrau Recepción V0.8
 
 Prototipo local de la aplicación de gestión del taller ElectroGrau. **Solo para pruebas con datos ficticios**. La base SQLite persiste entre reinicios, pero todavía NO es apta para datos de clientes reales.
 
@@ -32,15 +32,15 @@ git pull origin main
 python -u app.py
 ```
 
-## Imágenes de marca de la V0.7
+## Imágenes de marca de la V0.8
 
 Por el momento se entregan en un ZIP aparte, ya que el flujo de edición de GitHub usado para esta revisión solo permite editar archivos de texto. Extraer `ElectroGrau_V04_imagenes.zip` dentro de la raíz del proyecto. Deben quedar:
 
 - `static/img/logo-electrograu.webp` — logo aportado por ElectroGrau, recortado sin cambiar su composición.
 - `static/img/vehiculo.webp` — imagen del botón de vehículos.
 - `static/img/ecu.webp` — imagen del botón de servicio.
-- `static/img/estado.webp` — hoja de control del estado de trabajos (V0.7).
-- `static/img/clientes.webp` — atención y confianza entre clientes (V0.7).
+- `static/img/estado.webp` — hoja de control del estado de trabajos (V0.8).
+- `static/img/clientes.webp` — atención y confianza entre clientes (V0.8).
 
 Los recursos son provisionales y se podrán sustituir por los archivos gráficos originales de calidad de impresión. Mantener el logotipo e identidad visual consistentes.
 
@@ -48,10 +48,10 @@ Los recursos son provisionales y se podrán sustituir por los archivos gráficos
 
 Escuchar exclusivamente en 127.0.0.1 hasta implementar controles de acceso, protección CSRF, almacenamiento persistente, seguridad de sesiones y normativa de protección de datos. El repositorio debe configurarse como **privado** antes de incluir contenido confidencial. Nunca subir secretos, fichas reales ni backups al repositorio.
 
-## Imágenes V0.7
+## Imágenes V0.8
 Extraer `ElectroGrau_V05_nuevas_imagenes.zip` en la raíz: incluye `static/img/estado.webp` y `static/img/clientes.webp`.
 
-## SQLite y pruebas de la V0.7
+## SQLite y pruebas de la V0.8
 
 - La base se crea automáticamente al arrancar: `instance/electrograu_demo.sqlite3`.
 - **No borrar esta carpeta ni el archivo SQLite** salvo para reiniciar las pruebas ficticias.
@@ -66,8 +66,19 @@ python -m pytest -q
 
 La aplicación escucha **solo en 127.0.0.1**. La conexión del iPad a través de la LAN se hará en otra fase cuando tengamos acceso protegido, HTTPS y control de dispositivos. Nunca abrir el puerto a Internet.
 
-## Ficha V0.7
+## Ficha V0.8
 
 Ir a **Clientes**, pulsar el nombre de cualquier cliente ficticio, ver su ficha e historial, modificar datos y abrir nuevas recepciones desde ella. Los datos se conservan en SQLite; la ficha no contiene todavía vehículos y módulos como entidades independientes (se muestran referencias de órdenes). Editar un cliente no modifica la instantánea fiscal de órdenes anteriores.
 
 La prueba de iPad requiere configuración posterior segura: no exponer Flask ni datos reales a la LAN o a Internet en esta fase.
+
+## V0.8: fichas de vehículos y módulos
+- Cada cliente puede tener varios vehículos y módulos, registrados al crear una nueva orden.
+- Al iniciar una recepción, se puede seleccionar un elemento existente o marcar «Registrar un nuevo vehículo o módulo con esta orden».
+- Vehículos: matrícula, marca, modelo, VIN, kilómetros y observaciones.
+- Módulos: referencia, fabricante, modelo, categoría (ECU/TCU/SRS/ABS/BCM/BSI...), referencia OEM, número de serie y observaciones.
+- En la ficha del cliente, los elementos tienen ficha técnica e historial de órdenes vinculadas.
+- Migración automática de SQLite con `CREATE TABLE IF NOT EXISTS` y `ALTER TABLE`: las órdenes anteriores permanecen, pero NO se asignan automáticamente a nuevos vehículos o módulos para evitar asociaciones erróneas.
+- La recepción rápida anterior permanece disponible sin crear un elemento.
+- Se rechazan vínculos con elementos de otros clientes o categorías.
+- Como prototipo, la validación aún no es la definitiva para producción; no usar datos reales.
