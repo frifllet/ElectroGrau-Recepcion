@@ -174,3 +174,76 @@ def test_v08_no_duplicar_matricula_en_mismo_cliente(cliente_api):
         "tipo":"vehiculo","identificador":"1234 ABC"})
     assert r.status_code==400
     assert len(cliente_api.get(f"/api/clientes/{c['id']}/objetos").get_json())==1
+
+
+def test_v09_abrir_editar_estado_e_historial(cliente_api):
+    c = cliente_api.post("/api/clientes", json={"nombre": "Taller Ficticio"}).get_json()
+    creada = cliente_api.post("/api/ordenes", json={
+        "cliente_id": c["id"], "tipo": "modulo",
+        "referencia": "Bosch EDC17C10", "descripcion": "No comunica"
+    }).get_json()
+    oid = creada["id"]
+    detalle = cliente_api.get(f"/api/ordenes/{oid}")
+    assert detalle.status_code == 200
+    assert detalle.get_json()["orden"]["estado"] == "Recibido"
+    assert detalle.get_json()["historial"][0]["accion"] == "Creación"
+    actualizado = cliente_api.put(f"/api/ordenes/{oid}", json={
+        "referencia": "Bosch EDC17C10", "descripcion": "Falla CAN al arrancar",
+        "estado": "En proceso"
+    })
+    assert actualizado.status_code == 200
+    assert actualizado.get_json()["cambios"] == 2
+    detalle = cliente_api.get(f"/api/ordenes/{oid}").get_json()
+    assert detalle["orden"]["descripcion"] == "Falla CAN al arrancar"
+    assert detalle["orden"]["estado"] == "En proceso"
+    assert len(detalle["historial"]) == 3
+    # Guardar lo mismo no añade movimientos duplicados.
+    r = cliente_api.put(f"/api/ordenes/{oid}", json={
+        "referencia": "Bosch EDC17C10", "descripcion": "Falla CAN al arrancar",
+        "estado": "En proceso"
+    })
+    assert r.get_json()["cambios"] == 0
+    assert len(cliente_api.get(f"/api/ordenes/{oid}").get_json()["historial"]) == 3
+    modulo.inicializar()
+    assert cliente_api.get(f"/api/ordenes/{oid}").get_json()["orden"]["estado"] == "En proceso"
+
+
+def test_v09_finalizar_archivar_y_reabrir(cliente_api):
+    c = cliente_api.post("/api/clientes", json={"nombre": "Cliente ficticio"}).get_json()
+    creada = cliente_api.post("/api/ordenes", json={
+        "cliente_id": c["id"], "tipo": "vehiculo", "referencia": "1234-ABC",
+        "descripcion": "Prueba de diagnosis"
+    }).get_json()
+    oid = creada["id"]
+    def cambiar(estado):
+        return cliente_api.put(f"/api/ordenes/{oid}", json={
+            "referencia": "1234-ABC", "descripcion": "Prueba de diagnosis", "estado": estado
+        })
+    assert cliente_api.get("/api/resumen").get_json()["ordenes_en_curso"] == 1
+    assert cambiar("Finalizado").status_code == 200
+    assert cliente_api.get("/api/resumen").get_json()["ordenes_en_curso"] == 0
+    assert cambiar("Archivado").status_code == 200
+    assert cliente_api.get("/api/ordenes").get_json()[0]["estado"] == "Archivado"
+    assert cliente_api.get("/api/clientes/%d" % c["id"]).get_json()["total_ordenes"] == 1
+    # Si un trabajo archivado se reabre, recupera su estado operativo.
+    assert cambiar("En proceso").status_code == 200
+    assert cliente_api.get("/api/resumen").get_json()["ordenes_en_curso"] == 1
+    assert cliente_api.get("/api/ordenes").get_json()[0]["numero"] == creada["numero"]
+
+
+def test_v09_no_permite_edicion_invalida(cliente_api):
+    c = cliente_api.post("/api/clientes", json={"nombre": "A"}).get_json()
+    oid = cliente_api.post("/api/ordenes", json={
+        "cliente_id": c["id"], "tipo": "vehiculo", "descripcion": "Prueba"
+    }).get_json()["id"]
+    for valores in [
+        {"referencia": "", "descripcion": "Prueba", "estado": "Facturado"},
+        {"referencia": "", "descripcion": "", "estado": "Recibido"},
+        {"referencia": "", "estado": "Recibido"},
+    ]:
+        assert cliente_api.put(f"/api/ordenes/{oid}", json=valores).status_code == 400
+    assert cliente_api.get("/api/ordenes/99999").status_code == 404
+    assert cliente_api.put("/api/ordenes/99999", json={
+        "referencia": "", "descripcion": "Prueba", "estado": "Recibido"
+    }).status_code == 404
+    assert cliente_api.get(f"/api/ordenes/{oid}").get_json()["orden"]["estado"] == "Recibido"
