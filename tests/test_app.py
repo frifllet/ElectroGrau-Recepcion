@@ -74,3 +74,36 @@ def test_rechazar_entradas_invalidas(cliente_api):
     assert cliente_api.post("/api/clientes", json={"nombre": ""}).status_code == 400
     assert cliente_api.post("/api/ordenes", json={"cliente_id": "abc"}).status_code == 400
     assert cliente_api.get("/api/agenda?fecha=xxx").status_code == 400
+
+
+def test_ficha_cliente_edicion_e_historial(cliente_api):
+    c = cliente_api.post("/api/clientes", json={"nombre": "Taller Ficticio",
+                       "tipo": "taller", "nif": "X-TEST-1", "telefono": "600 000 000"}).get_json()
+    cliente_api.post("/api/ordenes", json={"cliente_id": c["id"], "tipo": "modulo",
+                     "referencia": "Bosch EDC17C10", "descripcion": "Sin comunicación"})
+    detalle = cliente_api.get(f"/api/clientes/{c['id']}")
+    assert detalle.status_code == 200
+    assert detalle.get_json()["total_ordenes"] == 1
+    assert detalle.get_json()["ordenes"][0]["referencia"] == "Bosch EDC17C10"
+    nuevo = {"tipo": "taller", "nombre": "Taller Ficticio Actualizado",
+             "nif": "X-TEST-1", "telefono": "611 111 111", "email": "demo@example.test",
+             "contacto": "Persona Ficticia", "domicilio": "Calle de prueba 1",
+             "cp": "00000", "localidad": "Ciudad de prueba", "provincia": "Provincia prueba"}
+    r = cliente_api.put(f"/api/clientes/{c['id']}", json=nuevo)
+    assert r.status_code == 200
+    assert r.get_json()["telefono"] == "611 111 111"
+    detalle = cliente_api.get(f"/api/clientes/{c['id']}").get_json()
+    assert detalle["cliente"]["nombre"] == nuevo["nombre"]
+    # Mantener snapshot de nombre fiscal de la orden previa.
+    assert detalle["ordenes"][0]["cliente_nombre"] == "Taller Ficticio"
+
+
+def test_ficha_inexistente_y_duplicado_entre_clientes(cliente_api):
+    assert cliente_api.get("/api/clientes/999").status_code == 404
+    assert cliente_api.put("/api/clientes/999", json={}).status_code == 400
+    a = cliente_api.post("/api/clientes", json={"nombre": "A", "nif": "A111"}).get_json()
+    b = cliente_api.post("/api/clientes", json={"nombre": "B", "nif": "B222"}).get_json()
+    cambios = {"tipo": "particular", "nombre": "B", "nif": "A-111", "telefono": "",
+               "email": "", "contacto": "", "domicilio": "", "cp": "",
+               "localidad": "", "provincia": ""}
+    assert cliente_api.put(f"/api/clientes/{b['id']}", json=cambios).status_code == 409
