@@ -294,3 +294,31 @@
 .ficha-elementos .elementos-lista{max-height:225px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#688366 #142729;padding-right:7px}
 @media(min-width:751px){.ficha-layout{align-items:stretch}.ficha-historial{display:flex;flex-direction:column}.historial-scroll{flex:1;min-height:0;max-height:430px}}
 @media(max-width:600px){.objeto-elegido{flex-wrap:wrap}.objeto-fila{padding:10px;gap:8px}.objeto-fila-accion{font-size:11px}.objetos-buscador{padding:10px}}
+
+/* V0.12 · Recepción de firma separada y diario técnico privado */
+.recepcion-publica{max-width:860px;margin:12px auto;background:#0e2021;border:1px solid #44645b;border-radius:12px;padding:clamp(16px,3vw,30px);display:grid;gap:14px}
+.recepcion-publica h3{margin:12px 0 2px;color:#edfae3}
+.recepcion-descripcion{border:1px solid #426359;background:#162d2b;padding:15px;border-radius:10px;white-space:pre-wrap;overflow-wrap:anywhere}
+.legal-resumen{color:#e3f0e2;background:#1a3030;border:1px solid #47625a;padding:15px;border-radius:9px;font-size:14px}
+.legal-resumen p{line-height:1.55}.legal-resumen details{margin-top:11px}
+.legal-resumen summary{cursor:pointer;color:var(--lima);font-weight:750}
+#rf-canvas{display:block;width:100%;height:auto;aspect-ratio:640/170;background:#fff;border:3px solid #7e9f8c;border-radius:9px;touch-action:none;cursor:crosshair}
+#rf-resultado{border-top:1px solid #527265;margin-top:8px;padding-top:16px;display:grid;gap:13px}
+#rf-resultado.oculto{display:none!important}
+#rf-resultado a{display:inline-block;color:var(--lima);text-decoration:none;padding:12px;background:#1c3c35;border:1px solid #668769;border-radius:8px;text-align:center}
+.tabs-trabajo{display:flex;flex-wrap:wrap;gap:7px;border-bottom:1px solid #49635b;padding:8px 0 13px;margin:22px 0}
+.tab-trabajo{min-height:44px;background:#142b2b;border:1px solid #49635b;color:#d9e8e1;border-radius:8px;padding:9px 16px;font-weight:800}
+.tab-trabajo.activo{color:#10191d;background:var(--lima);border-color:var(--lima)}
+.panel-tab-trabajo{max-width:1050px}
+.panel-tab-trabajo .evento-orden{padding:12px}
+.cronometro{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.cronometro label{flex-basis:100%}.cronometro strong{font-size:23px;color:var(--lima);min-width:82px}
+.cronometro button{padding:9px 12px;min-height:40px}
+.intervenciones-lista{display:grid;gap:3px;max-height:430px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding-right:6px;scrollbar-width:thin}
+.buscador-experiencia{background:#102527;border:1px solid #3e615b;border-radius:10px;padding:14px;margin-top:24px}
+.buscador-experiencia input{margin-bottom:8px}
+.enlace-adjunto{color:var(--lima);font-weight:700;overflow-wrap:anywhere}
+#archivo-form{display:grid;gap:12px;justify-items:start}
+#archivo-form input{max-width:100%}
+#entrega-form{margin:15px 0}
+@media(max-width:700px){.recepcion-publica{padding:13px}.tab-trabajo{flex:1;padding:8px 7px;font-size:12px}}
