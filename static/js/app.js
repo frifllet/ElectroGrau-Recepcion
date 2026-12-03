@@ -64,6 +64,9 @@ el("abrir-agenda").addEventListener("click", () => {mostrar("agenda"); cargarAge
 
 function seleccionar(c) {
   clienteActual = c;
+  el("objeto-nuevo-check").checked = false;
+  el("objeto-nuevo-campos").classList.add("oculto");
+  el("objeto-existente").value = "";
   el("cliente-seleccionado").textContent = "Cliente seleccionado: " + c.nombre + " · " + c.tipo;
   el("resultados").replaceChildren();
   mensaje("Cliente listo para la orden.");
