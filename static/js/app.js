@@ -6,6 +6,9 @@ let filtroTipoCliente = "todos";
 let numeroBusqueda = 0;
 let clienteEnFicha = null;
 let revisionObjetos = 0;
+let guardandoOrden = false;
+let ultimoClienteConfirmado = null;
+let ultimoTipoConfirmado = null;
 const el = (id) => document.getElementById(id);
 const mensaje = (valor, error = false) => {
   el("mensaje").textContent = valor;
@@ -25,7 +28,7 @@ async function solicitar(ruta, opciones) {
 }
 
 function mostrar(id) {
-  for (const destino of ["inicio-panel", "formulario", "consultas", "estado", "agenda", "ficha-cliente"]) {
+  for (const destino of ["inicio-panel", "formulario", "consultas", "estado", "agenda", "ficha-cliente", "orden-confirmada"]) {
     el(destino).classList.toggle("oculto", destino !== id);
   }
   window.scrollTo({top: 0, behavior: "smooth"});
@@ -192,27 +195,59 @@ el("guardar-cliente").addEventListener("click", async () => {
   } catch (e) { mensaje(e.message, true); }
 });
 el("crear-orden").addEventListener("click", async () => {
+  if (guardandoOrden) return;
   if (!clienteActual) { mensaje("Selecciona o crea primero un cliente.", true); return; }
+  guardandoOrden=true;
+  const boton=el("crear-orden");
+  boton.disabled=true;
+  boton.textContent="Guardando orden...";
+  const clienteGuardado={...clienteActual};
+  const tipoGuardado=tipoOrden;
   try {
     const orden = await solicitar("/api/ordenes", {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
-        cliente_id: clienteActual.id, tipo: tipoOrden, referencia: el("referencia").value,
+        cliente_id: clienteGuardado.id, tipo: tipoGuardado, referencia: el("referencia").value,
         descripcion: el("descripcion").value,
         objeto_id: el("objeto-existente").value || null,
         objeto_nuevo: el("objeto-nuevo-check").checked
           ? Object.fromEntries(camposObjeto.map(k=>[k,el("obj-"+k).value])) : null
       })
     });
-    mensaje("¡Orden " + orden.numero + " guardada en SQLite! Se conservará al reiniciar.");
-    el("descripcion").value = "";
-    el("referencia").value = "";
-    el("objeto-nuevo-check").checked=false;
-    el("objeto-nuevo-campos").classList.add("oculto");
-    for(const id of camposObjeto)el("obj-"+id).value="";
-    await cargarObjetosRecepcion();
-    await actualizar();
-  } catch (e) { mensaje(e.message, true); }
+    // Confirmación separada: no se mantiene visible el formulario editable.
+    ultimoClienteConfirmado=clienteGuardado;
+    ultimoTipoConfirmado=tipoGuardado;
+    ++revisionObjetos; // Cancela cargas antiguas de selección.
+    el("confirmacion-numero").textContent=orden.numero;
+    el("confirmacion-cliente").textContent="Cliente: "+orden.cliente;
+    el("confirmacion-referencia").textContent=orden.tipo+(orden.referencia?" · "+orden.referencia:"");
+    mostrar("orden-confirmada");
+    // Actualiza contadores de forma independiente, sin revertir la confirmación
+    // de una orden que ya haya quedado guardada.
+    actualizar().catch(console.error);
+  } catch(e) {
+    mensaje(e.message,true);
+  } finally {
+    guardandoOrden=false;
+    boton.disabled=false;
+    boton.textContent="Guardar orden de prueba en SQLite";
+  }
+});
+el("confirmacion-inicio").addEventListener("click",()=>{
+  ultimoClienteConfirmado=null;
+  ultimoTipoConfirmado=null;
+  clienteActual=null;
+  mostrar("inicio-panel");
+});
+el("confirmacion-otra").addEventListener("click",()=>{
+  const cliente=ultimoClienteConfirmado;
+  const tipo=ultimoTipoConfirmado;
+  ultimoClienteConfirmado=null;
+  ultimoTipoConfirmado=null;
+  abrir(tipo || "vehiculo", cliente);
+});
+el("confirmacion-ficha").addEventListener("click",()=>{
+  if(ultimoClienteConfirmado)abrirFicha(ultimoClienteConfirmado.id);
 });
 
 function tarjetaOrden(o) {
