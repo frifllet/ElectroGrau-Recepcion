@@ -1,0 +1,19 @@
+# Datos locales y secretos
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.env
+.env.*
+!.env.example
+instance/
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+uploads/
+backups/
+*.log
+.vscode/
+.DS_Store
+Thumbs.db
