@@ -250,3 +250,25 @@
 .confirmacion-acciones button{min-height:50px;margin:0}
 #crear-orden:disabled{opacity:.55;cursor:wait}
 @media(max-width:600px){.confirmacion-acciones{flex-direction:column}.confirmacion-acciones button{width:100%}}
+
+/* ElectroGrau V0.9 · Ficha de orden y estados técnicos */
+.orden-abrir{display:block;background:transparent;color:#eaffb0;border:0;text-align:left;font-size:17px;font-weight:850;min-height:44px;padding:7px 0;text-decoration:underline;text-decoration-color:#c4f70060;text-underline-offset:5px}
+.orden-abrir:hover{color:#fff}
+.orden-detalle-estado{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:8px}
+.estado-orden{display:inline-block;border:1px solid #8a9b69;border-radius:20px;padding:5px 11px;font-size:12px;font-weight:800;color:#eaf1dd;background:#2c3a2a}
+.estado-orden.estado-recibido{border-color:#8fbdcf;color:#ddf6ff;background:#18333d}
+.estado-orden.estado-en-proceso{border-color:#d8b15e;color:#ffe9ad;background:#483a1d}
+.estado-orden.estado-finalizado{border-color:#8bbd70;color:#deffd1;background:#233e27}
+.estado-orden.estado-archivado{border-color:#64777a;color:#c4cbd0;background:#293236}
+.orden-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:17px 0}
+.orden-meta p{background:#102326;border:1px solid #3c5454;padding:14px;border-radius:10px;margin:0;display:grid;gap:7px}
+.orden-meta span{color:#acc6bc;font-size:12px}.orden-meta strong{color:#f5fff3}
+.acciones-orden{display:flex;flex-wrap:wrap;gap:10px}
+.acciones-orden button{min-height:47px}
+.orden-trazabilidad{background:#0b181a;border:1px solid #34514a;border-radius:12px;margin:23px 0;padding:16px}
+.evento-orden{border-bottom:1px solid #304a42;padding:14px 0;display:grid;gap:6px}
+.evento-orden:last-child{border-bottom:0}
+.evento-orden strong{color:#d7ff00}
+.evento-orden p{margin:0;color:#dde8e3;overflow-wrap:anywhere;white-space:pre-wrap}
+#orden-guardar:disabled{opacity:.55;cursor:wait}
+@media(max-width:700px){.orden-meta{grid-template-columns:1fr}.acciones-orden{flex-direction:column}.acciones-orden button{width:100%}}
