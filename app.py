@@ -1,4 +1,4 @@
-"""ElectroGrau Recepción - prototipo local V0.1 (datos de demostración)."""
+"""ElectroGrau Recepción V0.2 - prototipo local con datos ficticios en memoria."""
 from datetime import datetime
 from itertools import count
 from threading import Lock
@@ -7,7 +7,7 @@ from flask import Flask, render_template, request, jsonify
 app = Flask(__name__)
 app.json.ensure_ascii = False
 
-# Solo en memoria. No usar con información personal real.
+# DEMOSTRACIÓN: no usar datos personales reales. Sin persistencia.
 clientes = []
 ordenes = []
 numerador = count(1)
@@ -26,6 +26,18 @@ def resumen():
     with bloqueo:
         return jsonify({"clientes": len(clientes), "ordenes": len(ordenes),
                         "ordenes_recientes": list(reversed(ordenes[-5:]))})
+
+
+@app.get("/api/clientes")
+def listar_clientes():
+    with bloqueo:
+        return jsonify(list(clientes))
+
+
+@app.get("/api/ordenes")
+def listar_ordenes():
+    with bloqueo:
+        return jsonify(list(ordenes))
 
 
 @app.get("/api/buscar")
@@ -84,5 +96,5 @@ def alta_orden():
 
 
 if __name__ == "__main__":
-    # V0.1: accesible únicamente desde ESTE ordenador.
+    # V0.2: no exponer a la red local ni a Internet.
     app.run(host="127.0.0.1", port=5000, debug=False)
