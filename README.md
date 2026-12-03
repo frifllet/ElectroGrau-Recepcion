@@ -1,4 +1,4 @@
-# ElectroGrau Recepción V0.10
+# ElectroGrau Recepción V0.12
 
 Prototipo local de la aplicación de gestión del taller ElectroGrau. **Solo para pruebas con datos ficticios**. La base SQLite persiste entre reinicios, pero todavía NO es apta para datos de clientes reales.
 
@@ -9,7 +9,7 @@ Prototipo local de la aplicación de gestión del taller ElectroGrau. **Solo par
 - Estado de trabajos: listado de órdenes en curso; los indicadores de entrega, facturación y cobro todavía están pendientes.
 - Agenda de citas ficticias por fecha, visible desde la cabecera, también persistente.
 
-**Importante:** SQLite local en `instance/electrograu_demo.sqlite3`, excluida de Git. Se conserva al detener el servidor; ¡no se sincroniza automáticamente con el ordenador de casa! No hay autenticación, firmas, facturación, control de acceso, procedimiento de copias ni revisión legal. No introducir datos reales.
+**Importante:** SQLite local en `instance/electrograu_demo.sqlite3`, excluida de Git. Se conserva al detener el servidor; ¡no se sincroniza automáticamente con el ordenador de casa! Hay una firma de demostración y un resguardo imprimible, pero NO una firma con garantías jurídicas ni un documento definitivo. Faltan autenticación, control de acceso, política de copias y revisión legal. No introducir datos reales.
 
 ## Instalar y arrancar en Windows
 
@@ -102,3 +102,30 @@ La prueba de iPad requiere configuración posterior segura: no exponer Flask ni 
 - Historial de órdenes y lista de objetos de la ficha de cliente con altura máxima y desplazamiento vertical independiente (rueda de ratón o dedo en iPad).
 - Corrige el texto `undefined` de algunos títulos de órdenes usando `cliente_nombre` que realmente envía la API.
 - No se cambia el esquema SQLite en esta versión. Los datos de prueba existentes permanecen intactos.
+
+## V0.12 · Recorrido completo del prototipo
+
+**Importante: seguir usando solo datos totalmente ficticios. El repositorio es público y la web no tiene control de acceso.**
+
+### Prueba guiada, de principio a fin
+
+1. **Portada → Recepción de servicio** (o Clientes → ficha → Recepción de servicio). Selecciona un cliente ficticio y una ECU existente o crea un módulo ficticio nuevo; describe el motivo de entrada.
+2. Pulsa **Guardar orden de prueba en SQLite**. Aparece la confirmación y un botón **Presentar recepción para firma**.
+3. En **Confirmación de recepción** puedes enseñar al cliente simulado la orden. Escoge **Presupuesto pendiente**, o **Precio cerrado** e introduce su importe; este último requiere marcar una aceptación independiente del presupuesto.
+4. Abre información ampliada sobre protección de datos, marca que se ha facilitado la información, indica un nombre **ficticio** y dibuja una firma **de prueba** con ratón o lápiz táctil. Pulsa **Guardar recepción firmada (demo)**. Una vez guardada, no puede sobrescribirse mediante el formulario.
+5. Pulsa **Ver resguardo / imprimir como PDF**. Es una página imprimible del navegador, con aviso de prototipo. No es un resguardo oficial.
+6. Pulsa **Abrir seguimiento interno**. Aparecen cuatro pestañas: **Recepción** (datos, estado, resguardo), **Seguimiento** (intervenciones y minutos), **Archivos** (adjuntos locales), **Cierre** (entrega).
+7. En **Seguimiento**, registra «Desmontaje de módulo SRS» con 58 minutos, herramienta y mediciones. Puedes pulsar Iniciar, luego Pausar y pasar el tiempo al campo minutos, pero el cronómetro NO registra automáticamente en la base hasta guardar la intervención. Prueba después **Buscar experiencia anterior** escribiendo «SRS».
+8. En **Archivos**, adjunta una imagen de prueba PNG/JPG/WebP o un PDF inferior a 8 MB.
+9. En **Recepción**, cambia el estado técnico a **Finalizado** y pulsa guardar. Luego en **Cierre**, anota una persona ficticia que recoge y registra la entrega.
+10. Vuelve a **Clientes** o **Historial**. Puedes reabrir cualquier orden; las intervenciones, minutos, archivos y entrega permanecen en la SQLite local de prueba.
+
+### Datos y protecciones de desarrollo
+
+- Tablas nuevas `recepciones_firmadas`, `intervenciones`, `adjuntos`, `entregas` creadas con `CREATE TABLE IF NOT EXISTS`, sin eliminar registros antiguos.
+- Las firmas de demostración guardan una imagen PNG en base64, una instantánea JSON del contenido mostrado y una huella SHA-256. Esta huella **no autentica al firmante**, no usa sellado de tiempo cualificado ni firma electrónica cualificada.
+- Los archivos de prueba se guardan bajo `instance/adjuntos_demo` y están excluidos de Git; **no** se copian todavía automáticamente a Dropbox. Los PDF se obtienen mediante «Imprimir / Guardar como PDF» desde el resguardo, no se archivan automáticamente.
+- Las intervenciones técnicas solo son notas internas. La entrega es independiente del estado técnico; la facturación y el cobro siguen pendientes.
+- La ficha de recepción firmada no puede sobrescribirse desde su endpoint. Editar después la descripción de la orden **no modifica la instantánea que se firmó**, por lo que cualquier alcance o precio posterior necesita autorización adicional.
+- El cronómetro es un apoyo de pantalla; antes de cerrar o recargar hay que detenerlo y guardar manualmente la intervención para no perder ese tiempo.
+- Para un uso real todavía faltan HTTPS, acceso por roles, protección CSRF, validación de identidad y representación, entrega al cliente de resguardo legal, validación de documentos, privacidad real y política de conservación, copias verificadas y procedimientos RGPD. NO utilizar datos personales reales ni exponer el servidor Flask al iPad o Internet.
