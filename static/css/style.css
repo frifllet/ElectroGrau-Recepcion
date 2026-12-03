@@ -272,3 +272,25 @@
 .evento-orden p{margin:0;color:#dde8e3;overflow-wrap:anywhere;white-space:pre-wrap}
 #orden-guardar:disabled{opacity:.55;cursor:wait}
 @media(max-width:700px){.orden-meta{grid-template-columns:1fr}.acciones-orden{flex-direction:column}.acciones-orden button{width:100%}}
+
+/* V0.10 · Controles compactos para recepción y fichas */
+.objetos-buscador{border:1px solid #426156;background:#0d1e20;border-radius:12px;padding:14px;margin:12px 0}
+.objetos-cabecera{align-items:center;margin-bottom:8px}
+.objetos-cabecera label{margin:0}
+.objetos-lista{display:grid;gap:6px;max-height:238px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;padding:3px 4px 3px 0;scrollbar-color:#67875e #142729;scrollbar-width:thin}
+.objeto-fila{background:#1b3435;border:1px solid #415d5d;color:#eef8ec;border-radius:9px;min-height:53px;padding:11px 13px;display:flex;align-items:center;justify-content:space-between;gap:14px;text-align:left;width:100%}
+.objeto-fila:hover,.objeto-fila:focus-visible{border-color:var(--lima);background:#243c39}
+.objeto-fila-info{display:grid;min-width:0;gap:4px;overflow-wrap:anywhere}
+.objeto-fila-info strong{font-size:15px}
+.objeto-fila-info small{color:#b4ccc3;font-size:12px}
+.objeto-fila-accion{font-size:12px;font-weight:800;color:var(--lima);white-space:nowrap}
+.objeto-elegido{display:flex;justify-content:space-between;align-items:center;gap:14px;background:#1d3b30;border:1px solid #7fa554;border-radius:9px;padding:11px 15px}
+.objeto-elegido div{display:grid;gap:4px}
+.objeto-elegido small{color:var(--lima);font-size:10px;font-weight:850;letter-spacing:1px}
+.objeto-elegido strong{overflow-wrap:anywhere}
+.historial-scroll{max-height:460px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#688366 #142729;padding-right:7px}
+.ficha-historial{min-height:0}
+.ficha-historial .fila-titulo{position:relative}
+.ficha-elementos .elementos-lista{max-height:225px;overflow-y:auto;overscroll-behavior:contain;touch-action:pan-y;scrollbar-width:thin;scrollbar-color:#688366 #142729;padding-right:7px}
+@media(min-width:751px){.ficha-layout{align-items:stretch}.ficha-historial{display:flex;flex-direction:column}.historial-scroll{flex:1;min-height:0;max-height:430px}}
+@media(max-width:600px){.objeto-elegido{flex-wrap:wrap}.objeto-fila{padding:10px;gap:8px}.objeto-fila-accion{font-size:11px}.objetos-buscador{padding:10px}}
