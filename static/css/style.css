@@ -11,3 +11,48 @@
 @media(max-width:720px){.cabecera{padding:9px 14px;min-height:82px;gap:8px}.logo-real{height:67px;width:min(230px,100%)}.agenda-header{min-height:55px;padding:8px;font-size:11px}.agenda-icono{display:none}.fecha-texto{font-size:10px;max-width:82px}.agenda-header strong{font-size:15px;padding:0 6px}.agenda-enlace{font-size:12px;padding-left:6px}.contenedor{padding:13px}.cuatro-accesos{gap:11px}.gran-boton{height:190px}.contenido-boton small{font-size:12px}.contenido-boton strong{font-size:22px;letter-spacing:-.4px}.contenido-boton .simbolo{font-size:25px}.vehiculo .contenido-boton{margin-left:36%}.servicio .contenido-boton{margin-left:42%}.trabajos .contenido-boton,.clientes .contenido-boton{padding:14px}.trabajos .contenido-boton .simbolo,.clientes .contenido-boton .simbolo{font-size:38px}.trabajos .contenido-boton small{font-size:15px}.trabajos .contenido-boton strong,.clientes .contenido-boton strong{font-size:24px}.detalle-boton{font-size:10px}.cuadricula,.agenda-layout{grid-template-columns:1fr}.subestados{grid-template-columns:repeat(2,1fr)}}
 @media(max-width:520px){.cabecera{flex-wrap:wrap;justify-content:center}.marca{justify-content:center}.logo-real{height:69px;width:280px}.agenda-header{min-height:40px}.agenda-header strong{font-size:17px}.fecha-texto{max-width:none}.contenedor{padding:12px}.cuatro-accesos{grid-template-columns:1fr}.gran-boton{height:190px}.contenido-boton small{font-size:19px}.contenido-boton strong{font-size:31px}.contenido-boton .simbolo{font-size:36px}.vehiculo .contenido-boton{margin-left:41%}.servicio .contenido-boton{margin-left:47%}.trabajos .contenido-boton .simbolo,.clientes .contenido-boton .simbolo{font-size:72px}.trabajos .contenido-boton strong,.clientes .contenido-boton strong{font-size:35px}.trabajos .contenido-boton small{font-size:23px}.panel{padding:17px}.fila-titulo{align-items:flex-start;flex-direction:column}}
 @media(prefers-reduced-motion:reduce){.gran-boton{transition:none!important;transform:none!important}}
+
+/* V0.4.1 · Simplificación aprobada de los dos botones de recepción.
+   Mantener imagen real + separador vertical + títulos completos. */
+.vehiculo .contenido-boton{margin-left:39%}
+.servicio .contenido-boton{margin-left:46%}
+.vehiculo .contenido-boton,.servicio .contenido-boton{
+  justify-content:center;
+  gap:0;
+  padding:15px 11px;
+  min-width:0;
+}
+.vehiculo .contenido-boton .textos,.servicio .contenido-boton .textos{
+  width:100%;
+  min-width:0;
+  padding-left:clamp(10px,1.3vw,19px);
+  gap:4px;
+}
+.vehiculo .contenido-boton small,.servicio .contenido-boton small{
+  font-size:clamp(16px,1.78vw,26px);
+  letter-spacing:-.7px;
+  white-space:nowrap;
+}
+.vehiculo .contenido-boton strong,.servicio .contenido-boton strong{
+  font-size:clamp(25px,2.85vw,41px);
+  letter-spacing:-1.6px;
+  white-space:nowrap;
+}
+@media(max-width:1050px){
+  .vehiculo .contenido-boton{margin-left:38%}
+  .servicio .contenido-boton{margin-left:45%}
+  .vehiculo .contenido-boton strong,.servicio .contenido-boton strong{font-size:clamp(22px,3.2vw,33px)}
+  .vehiculo .contenido-boton small,.servicio .contenido-boton small{font-size:clamp(15px,2.15vw,22px)}
+}
+@media(max-width:720px){
+  .vehiculo .contenido-boton,.servicio .contenido-boton{padding:9px 5px}
+  .vehiculo .contenido-boton .textos,.servicio .contenido-boton .textos{padding-left:8px}
+  .vehiculo .contenido-boton strong,.servicio .contenido-boton strong{font-size:clamp(17px,3.4vw,25px);letter-spacing:-.8px}
+  .vehiculo .contenido-boton small,.servicio .contenido-boton small{font-size:clamp(12px,2.5vw,17px)}
+}
+@media(max-width:520px){
+  .vehiculo .contenido-boton{margin-left:40%}
+  .servicio .contenido-boton{margin-left:46%}
+  .vehiculo .contenido-boton strong,.servicio .contenido-boton strong{font-size:clamp(23px,6.6vw,32px)}
+  .vehiculo .contenido-boton small,.servicio .contenido-boton small{font-size:clamp(16px,4.7vw,22px)}
+}
