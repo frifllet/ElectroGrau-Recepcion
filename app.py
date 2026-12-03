@@ -1,5 +1,5 @@
-"""ElectroGrau Recepción V0.2 - prototipo local con datos ficticios en memoria."""
-from datetime import datetime
+"""ElectroGrau Recepción V0.4 - prototipo local con datos ficticios en memoria."""
+from datetime import datetime, date
 from itertools import count
 from threading import Lock
 from flask import Flask, render_template, request, jsonify
@@ -10,6 +10,7 @@ app.json.ensure_ascii = False
 # DEMOSTRACIÓN: no usar datos personales reales. Sin persistencia.
 clientes = []
 ordenes = []
+citas = []
 numerador = count(1)
 bloqueo = Lock()
 
@@ -93,6 +94,39 @@ def alta_orden():
         }
         ordenes.append(orden)
     return jsonify(orden), 201
+
+
+@app.get("/api/agenda")
+def listar_citas():
+    fecha = request.args.get("fecha", "")
+    try:
+        date.fromisoformat(fecha)
+    except ValueError:
+        return jsonify({"error": "Fecha no válida."}), 400
+    with bloqueo:
+        resultado = [dict(c) for c in citas if c["fecha"] == fecha]
+    return jsonify(sorted(resultado, key=lambda c: c["hora"]))
+
+
+@app.post("/api/agenda")
+def crear_cita():
+    data = request.get_json(silent=True) or {}
+    fecha = str(data.get("fecha", "")).strip()
+    hora = str(data.get("hora", "")).strip()
+    nombre = str(data.get("nombre", "")).strip()[:120]
+    concepto = str(data.get("concepto", "")).strip()[:180]
+    try:
+        date.fromisoformat(fecha)
+        datetime.strptime(hora, "%H:%M")
+    except ValueError:
+        return jsonify({"error": "Introduce fecha y hora válidas."}), 400
+    if not nombre or not concepto:
+        return jsonify({"error": "Indica el nombre y el trabajo previsto."}), 400
+    with bloqueo:
+        cita = {"id": len(citas) + 1, "fecha": fecha, "hora": hora,
+                "nombre": nombre, "concepto": concepto}
+        citas.append(cita)
+    return jsonify(cita), 201
 
 
 if __name__ == "__main__":
