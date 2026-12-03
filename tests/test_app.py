@@ -273,3 +273,32 @@ def test_v091_matricula_de_vehiculo_existente(cliente_api):
     })
     assert r.status_code == 201
     assert r.get_json()["referencia"] == "5678-DEF"
+
+
+def test_v010_interfaz_compacta_y_busqueda_de_elementos(cliente_api):
+    html = cliente_api.get("/").get_data(as_text=True)
+    assert 'id="busqueda-cliente-panel"' in html
+    assert 'id="cliente-seleccionado-panel"' in html
+    assert 'id="filtro-objetos"' in html
+    assert 'id="objetos-lista"' in html
+    assert 'id="objeto-elegido-panel"' in html
+    assert 'id="ficha-ordenes" class="historial-scroll"' in html
+
+
+def test_v010_listado_de_elementos_solo_del_cliente(cliente_api):
+    a = cliente_api.post("/api/clientes", json={"nombre": "Taller A"}).get_json()
+    b = cliente_api.post("/api/clientes", json={"nombre": "Taller B"}).get_json()
+    for nombre in ["Bosch EDC17C10", "TRUMAN ED4567", "Siemens SRS"]:
+        r = cliente_api.post(f"/api/clientes/{a['id']}/objetos", json={
+            "tipo": "modulo", "identificador": nombre
+        })
+        assert r.status_code == 201
+    cliente_api.post(f"/api/clientes/{b['id']}/objetos", json={
+        "tipo": "modulo", "identificador": "Bosch ajena"
+    })
+    propios = cliente_api.get(f"/api/clientes/{a['id']}/objetos").get_json()
+    assert len(propios) == 3
+    assert all(x["cliente_id"] == a["id"] for x in propios)
+    assert {x["identificador"] for x in propios} == {
+        "Bosch EDC17C10", "TRUMAN ED4567", "Siemens SRS"
+    }
