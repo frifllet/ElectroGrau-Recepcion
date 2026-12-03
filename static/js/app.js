@@ -5,6 +5,7 @@ let vistaConsulta = "";
 let filtroTipoCliente = "todos";
 let numeroBusqueda = 0;
 let clienteEnFicha = null;
+let revisionObjetos = 0;
 const el = (id) => document.getElementById(id);
 const mensaje = (valor, error = false) => {
   el("mensaje").textContent = valor;
@@ -36,11 +37,17 @@ function abrir(tipo, clientePreseleccionado = null) {
   el("titulo-form").textContent = tipo === "vehiculo" ? "Recepción de vehículo" : "Recepción de servicio";
   el("etiqueta-referencia").textContent = tipo === "vehiculo" ? "Matrícula" : "Referencia del módulo / fabricante";
   el("referencia").placeholder = tipo === "vehiculo" ? "Ej.: 1234-ABC" : "Ej.: Bosch EDC17C10";
+  actualizarCamposObjeto();
   el("busqueda").value = "";
   el("resultados").replaceChildren();
   filtroTipoCliente = "todos";
   document.querySelectorAll(".filtro-cliente").forEach(b=>b.classList.toggle("activo",b.dataset.tipo==="todos"));
   if (clienteActual) seleccionar(clienteActual);
+  el("objeto-nuevo-check").checked = false;
+  el("objeto-nuevo-campos").classList.add("oculto");
+  el("objeto-existente").replaceChildren(new Option("Selecciona un cliente primero", ""));
+  for(const id of camposObjeto) el("obj-"+id).value = "";
+  if(clienteActual) cargarObjetosRecepcion();
   mensaje("");
   mostrar("formulario");
 }
@@ -58,6 +65,7 @@ function seleccionar(c) {
   el("cliente-seleccionado").textContent = "Cliente seleccionado: " + c.nombre + " · " + c.tipo;
   el("resultados").replaceChildren();
   mensaje("Cliente listo para la orden.");
+  cargarObjetosRecepcion();
 }
 async function buscarClientes() {
   const termino = el("busqueda").value.trim();
@@ -77,6 +85,42 @@ async function buscarClientes() {
     });
   } catch (e) { mensaje(e.message, true); }
 }
+
+const camposObjeto=["identificador","marca","modelo","vin","kilometros","clase","referencia_oem","serie","observaciones"];
+function tituloObjeto(o) {
+  return [o.identificador || o.vin || o.serie, o.marca, o.modelo, o.referencia_oem]
+    .filter(Boolean).join(" · ") || (o.tipo==="vehiculo"?"Vehículo":"Módulo")+" #"+o.id;
+}
+async function cargarObjetosRecepcion() {
+  const selector=el("objeto-existente");
+  const revision=++revisionObjetos;
+  const clienteId=clienteActual?.id;
+  selector.replaceChildren(new Option("Nuevo elemento / sin seleccionar", ""));
+  if(!clienteId)return;
+  try {
+    const objetos=await solicitar("/api/clientes/"+clienteId+"/objetos");
+    if(revision!==revisionObjetos || clienteActual?.id!==clienteId)return;
+    objetos.filter(o=>o.tipo===tipoOrden).forEach(o=>selector.add(new Option(tituloObjeto(o),String(o.id))));
+  } catch(e){mensaje(e.message,true);}
+}
+function actualizarCamposObjeto() {
+  const veh=tipoOrden==="vehiculo";
+  el("label-obj-identificador").textContent=veh?"Matrícula / identificación":"Referencia del módulo";
+  el("obj-identificador").placeholder=veh?"Ej.: 1234 ABC":"Ej.: Bosch EDC17C10";
+  for(const id of ["vin","km"])el("obj-"+id+"-zona").classList.toggle("oculto",!veh);
+  for(const id of ["clase","oem","serie"])el("obj-"+id+"-zona").classList.toggle("oculto",veh);
+}
+el("objeto-nuevo-check").addEventListener("change",()=>{
+  const nuevo=el("objeto-nuevo-check").checked;
+  el("objeto-nuevo-campos").classList.toggle("oculto",!nuevo);
+  if(nuevo)el("objeto-existente").value="";
+});
+el("objeto-existente").addEventListener("change",()=>{
+  if(el("objeto-existente").value){
+    el("objeto-nuevo-check").checked=false;
+    el("objeto-nuevo-campos").classList.add("oculto");
+  }
+});
 el("busqueda").addEventListener("input", buscarClientes);
 document.querySelectorAll(".filtro-cliente").forEach(b => b.addEventListener("click", () => {
   filtroTipoCliente = b.dataset.tipo;
@@ -108,12 +152,19 @@ el("crear-orden").addEventListener("click", async () => {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
         cliente_id: clienteActual.id, tipo: tipoOrden, referencia: el("referencia").value,
-        descripcion: el("descripcion").value
+        descripcion: el("descripcion").value,
+        objeto_id: el("objeto-existente").value || null,
+        objeto_nuevo: el("objeto-nuevo-check").checked
+          ? Object.fromEntries(camposObjeto.map(k=>[k,el("obj-"+k).value])) : null
       })
     });
     mensaje("¡Orden " + orden.numero + " guardada en SQLite! Se conservará al reiniciar.");
     el("descripcion").value = "";
     el("referencia").value = "";
+    el("objeto-nuevo-check").checked=false;
+    el("objeto-nuevo-campos").classList.add("oculto");
+    for(const id of camposObjeto)el("obj-"+id).value="";
+    await cargarObjetosRecepcion();
     await actualizar();
   } catch (e) { mensaje(e.message, true); }
 });
@@ -222,12 +273,41 @@ async function abrirFicha(id) {
     lineaFicha(bloque,"Domicilio",c.domicilio);
     lineaFicha(bloque,"CP / localidad",[c.cp,c.localidad].filter(Boolean).join(" "));
     lineaFicha(bloque,"Provincia",c.provincia);
+
+    const elementos=await solicitar("/api/clientes/"+c.id+"/objetos");
+    const listaElementos=el("ficha-elementos-lista");
+    listaElementos.replaceChildren();
+    el("objeto-historial").classList.add("oculto");
+    el("objeto-historial").replaceChildren();
+    el("ficha-elementos-cantidad").textContent=elementos.length+" elemento(s)";
+    if(!elementos.length)listaElementos.append(texto("p","Aún no hay vehículos ni módulos vinculados. Registra uno al crear una recepción.","vacio"));
+    elementos.forEach(o=>{
+      const bloque=document.createElement("article");
+      bloque.className="elemento-tarjeta";
+      bloque.append(texto("span",o.tipo==="vehiculo"?"VEHÍCULO":"MÓDULO","etiqueta-objeto"));
+      bloque.append(texto("strong",tituloObjeto(o)));
+      const boton=texto("button","Ver trabajos de este elemento →","boton-objeto");
+      boton.type="button";boton.addEventListener("click",()=>abrirHistorialObjeto(o.id));
+      bloque.append(boton);listaElementos.append(bloque);
+    });
     const lista=el("ficha-ordenes");lista.replaceChildren();
     el("ficha-cantidad").textContent=datos.total_ordenes+" orden(es)";
     if(!datos.ordenes.length)lista.append(texto("p","Sin órdenes asociadas todavía.","vacio"));
     datos.ordenes.forEach(o=>lista.append(tarjetaOrden(o)));
     mostrar("ficha-cliente");
   } catch(e) {alert("No se pudo abrir la ficha: "+e.message);}
+}
+
+async function abrirHistorialObjeto(id){
+  const bloque=el("objeto-historial");bloque.replaceChildren();
+  try{
+    const datos=await solicitar("/api/objetos/"+id);
+    bloque.append(texto("h3","Intervenciones · "+tituloObjeto(datos.objeto)));
+    if(!datos.ordenes.length)bloque.append(texto("p","Este elemento aún no tiene órdenes vinculadas.","vacio"));
+    datos.ordenes.forEach(o=>bloque.append(tarjetaOrden(o)));
+    bloque.classList.remove("oculto");
+    bloque.scrollIntoView({behavior:"smooth",block:"nearest"});
+  }catch(e){bloque.append(texto("p",e.message,"mensaje error"));bloque.classList.remove("oculto");}
 }
 el("volver-clientes").addEventListener("click",()=>vista("clientes"));
 el("ficha-nueva-vehiculo").addEventListener("click",()=>abrir("vehiculo",clienteEnFicha));
