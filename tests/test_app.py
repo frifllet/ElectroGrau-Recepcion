@@ -107,3 +107,70 @@ def test_ficha_inexistente_y_duplicado_entre_clientes(cliente_api):
                "email": "", "contacto": "", "domicilio": "", "cp": "",
                "localidad": "", "provincia": ""}
     assert cliente_api.put(f"/api/clientes/{b['id']}", json=cambios).status_code == 409
+
+
+def test_v08_objetos_vinculados_y_migracion(cliente_api):
+    c=cliente_api.post("/api/clientes",json={"nombre":"Taller Ficticio","tipo":"taller"}).get_json()
+    # Orden heredada de versiones anteriores sigue disponible sin objeto.
+    vieja=cliente_api.post("/api/ordenes",json={"cliente_id":c["id"],"tipo":"vehiculo",
+                      "referencia":"0000 TEST","descripcion":"Orden anterior"}).get_json()
+    assert vieja["objeto_id"] is None
+    r=cliente_api.post(f"/api/clientes/{c['id']}/objetos",json={
+        "tipo":"vehiculo","identificador":"1234 ABC","marca":"BMW","modelo":"525d",
+        "vin":"WBAFICTICIO000001","kilometros":"123456"})
+    assert r.status_code==201
+    objeto=r.get_json()
+    assert objeto["cliente_id"]==c["id"]
+    detalle=cliente_api.get(f"/api/clientes/{c['id']}/objetos").get_json()
+    assert len(detalle)==1
+    r=cliente_api.post("/api/ordenes",json={"cliente_id":c["id"],"tipo":"vehiculo",
+                      "objeto_id":objeto["id"],"descripcion":"Fallo CAN"})
+    assert r.status_code==201
+    assert r.get_json()["referencia"]=="1234 ABC"
+    ficha=cliente_api.get(f"/api/objetos/{objeto['id']}").get_json()
+    assert len(ficha["ordenes"])==1
+    assert ficha["ordenes"][0]["objeto_id"]==objeto["id"]
+    assert cliente_api.get(f"/api/clientes/{c['id']}").get_json()["total_ordenes"]==2
+    modulo.inicializar()
+    assert len(cliente_api.get(f"/api/clientes/{c['id']}/objetos").get_json())==1
+
+
+def test_v08_nuevo_modulo_creado_con_orden(cliente_api):
+    c=cliente_api.post("/api/clientes",json={"nombre":"Prueba ECU"}).get_json()
+    r=cliente_api.post("/api/ordenes",json={"cliente_id":c["id"],"tipo":"modulo",
+         "descripcion":"Revisar alimentación","objeto_nuevo":{
+             "identificador":"EDC17C10","marca":"Bosch","clase":"ECU",
+             "referencia_oem":"0281012345","serie":"SERIE-TEST-1"}})
+    assert r.status_code==201
+    orden=r.get_json()
+    assert orden["objeto_id"] is not None
+    assert orden["referencia"]=="EDC17C10"
+    modulo.inicializar()
+    ficha=cliente_api.get(f"/api/objetos/{orden['objeto_id']}").get_json()
+    assert ficha["objeto"]["serie"]=="SERIE-TEST-1"
+    assert ficha["ordenes"][0]["numero"]==orden["numero"]
+
+
+def test_v08_evitar_vincular_objeto_de_otro_cliente_o_tipo(cliente_api):
+    a=cliente_api.post("/api/clientes",json={"nombre":"A"}).get_json()
+    b=cliente_api.post("/api/clientes",json={"nombre":"B"}).get_json()
+    obj=cliente_api.post(f"/api/clientes/{a['id']}/objetos",json={
+        "tipo":"vehiculo","identificador":"1111TEST"}).get_json()
+    r=cliente_api.post("/api/ordenes",json={"cliente_id":b["id"],"tipo":"vehiculo",
+         "objeto_id":obj["id"],"descripcion":"Prueba"})
+    assert r.status_code==400
+    r=cliente_api.post("/api/ordenes",json={"cliente_id":a["id"],"tipo":"modulo",
+         "objeto_id":obj["id"],"descripcion":"Prueba"})
+    assert r.status_code==400
+    assert cliente_api.get("/api/resumen").get_json()["ordenes"]==0
+
+
+def test_v08_no_duplicar_matricula_en_mismo_cliente(cliente_api):
+    c=cliente_api.post("/api/clientes",json={"nombre":"Taller A"}).get_json()
+    r=cliente_api.post(f"/api/clientes/{c['id']}/objetos",json={
+        "tipo":"vehiculo","identificador":"1234-ABC"})
+    assert r.status_code==201
+    r=cliente_api.post(f"/api/clientes/{c['id']}/objetos",json={
+        "tipo":"vehiculo","identificador":"1234 ABC"})
+    assert r.status_code==400
+    assert len(cliente_api.get(f"/api/clientes/{c['id']}/objetos").get_json())==1
