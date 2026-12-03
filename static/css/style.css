@@ -56,3 +56,147 @@
   .vehiculo .contenido-boton strong,.servicio .contenido-boton strong{font-size:clamp(23px,6.6vw,32px)}
   .vehiculo .contenido-boton small,.servicio .contenido-boton small{font-size:clamp(16px,4.7vw,22px)}
 }
+
+/* ElectroGrau V0.5 · portada aprobada: cuatro mosaicos uniformes.
+   Fotografía izquierda (46%), textos derechos con el MISMO borde de inicio.
+   Importante: se conservan las funciones existentes. */
+.gran-boton.vehiculo,
+.gran-boton.servicio,
+.gran-boton.trabajos,
+.gran-boton.clientes{
+  background:linear-gradient(125deg,#f9fbfd 0%,#e9eff3 100%);
+}
+.gran-boton .fotografia{
+  width:46%;
+  left:0;
+  top:0;
+  bottom:0;
+  background-size:cover;
+  background-position:center;
+}
+.gran-boton.vehiculo .fotografia{background-position:34% center}
+.gran-boton.servicio .fotografia{width:46%;background-position:47% center}
+.gran-boton.trabajos .fotografia{
+  background-image:url("../img/estado.webp");
+  background-position:50% center;
+  background-color:#101d20;
+}
+.gran-boton.clientes .fotografia{
+  background-image:url("../img/clientes.webp");
+  background-position:50% center;
+  background-color:#102122;
+}
+.gran-boton .contenido-boton,
+.gran-boton.vehiculo .contenido-boton,
+.gran-boton.servicio .contenido-boton,
+.gran-boton.trabajos .contenido-boton,
+.gran-boton.clientes .contenido-boton{
+  margin-left:46%;
+  min-width:0;
+  flex:1;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  padding:12px clamp(8px,1.15vw,18px);
+}
+.gran-boton .contenido-boton .textos,
+.gran-boton.vehiculo .contenido-boton .textos,
+.gran-boton.servicio .contenido-boton .textos,
+.gran-boton.trabajos .contenido-boton .textos,
+.gran-boton.clientes .contenido-boton .textos{
+  display:flex;
+  flex-direction:column;
+  align-items:flex-start;
+  justify-content:center;
+  border-left:2px solid #222b2e;
+  padding-left:clamp(9px,1.05vw,16px);
+  width:100%;
+  min-width:0;
+  gap:5px;
+}
+.gran-boton .contenido-boton small,
+.gran-boton.vehiculo .contenido-boton small,
+.gran-boton.servicio .contenido-boton small,
+.gran-boton.trabajos .contenido-boton small{
+  display:block;
+  color:#141d20;
+  font-size:clamp(13px,1.7vw,25px);
+  font-style:italic;
+  font-weight:900;
+  letter-spacing:-.7px;
+  white-space:nowrap;
+}
+.gran-boton .contenido-boton strong,
+.gran-boton.vehiculo .contenido-boton strong,
+.gran-boton.servicio .contenido-boton strong,
+.gran-boton.trabajos .contenido-boton strong,
+.gran-boton.clientes .contenido-boton strong{
+  display:block;
+  color:#8aaa00;
+  font-size:clamp(22px,2.7vw,40px);
+  font-style:italic;
+  font-weight:950;
+  letter-spacing:-1px;
+  line-height:1.04;
+  white-space:nowrap;
+}
+.gran-boton.clientes .contenido-boton strong{color:#10191d}
+.gran-boton .detalle-boton,
+.gran-boton.trabajos .detalle-boton,
+.gran-boton.clientes .detalle-boton{
+  color:#273034;
+  font-size:clamp(10px,.95vw,13px);
+  line-height:1.3;
+  white-space:normal;
+}
+.gran-boton.trabajos:after,
+.gran-boton.clientes:after{content:"";position:absolute;right:-34px;bottom:-45px;width:95px;height:110px;transform:rotate(44deg);background:var(--lima);opacity:.97}
+/* En iPad horizontal: dos columnas, fuentes que encajan sin cortar títulos */
+@media(max-width:1100px){
+  .gran-boton .contenido-boton strong,
+  .gran-boton.vehiculo .contenido-boton strong,
+  .gran-boton.servicio .contenido-boton strong,
+  .gran-boton.trabajos .contenido-boton strong,
+  .gran-boton.clientes .contenido-boton strong{
+    font-size:clamp(21px,2.6vw,29px);
+    letter-spacing:-.7px;
+  }
+  .gran-boton .contenido-boton small,
+  .gran-boton.vehiculo .contenido-boton small,
+  .gran-boton.servicio .contenido-boton small,
+  .gran-boton.trabajos .contenido-boton small{font-size:clamp(12px,1.65vw,18px)}
+  .gran-boton .detalle-boton{font-size:clamp(9px,1.05vw,12px)}
+}
+@media(max-width:720px){
+  .gran-boton .contenido-boton strong,
+  .gran-boton.vehiculo .contenido-boton strong,
+  .gran-boton.servicio .contenido-boton strong,
+  .gran-boton.trabajos .contenido-boton strong,
+  .gran-boton.clientes .contenido-boton strong{font-size:clamp(16px,3vw,23px)}
+  .gran-boton .contenido-boton small,
+  .gran-boton.vehiculo .contenido-boton small,
+  .gran-boton.servicio .contenido-boton small,
+  .gran-boton.trabajos .contenido-boton small{font-size:clamp(11px,2.1vw,15px)}
+  .gran-boton .contenido-boton,
+  .gran-boton.vehiculo .contenido-boton,
+  .gran-boton.servicio .contenido-boton,
+  .gran-boton.trabajos .contenido-boton,
+  .gran-boton.clientes .contenido-boton{padding:9px 5px}
+  .gran-boton .contenido-boton .textos,
+  .gran-boton.vehiculo .contenido-boton .textos,
+  .gran-boton.servicio .contenido-boton .textos,
+  .gran-boton.trabajos .contenido-boton .textos,
+  .gran-boton.clientes .contenido-boton .textos{padding-left:7px}
+}
+@media(max-width:520px){
+  .gran-boton .contenido-boton strong,
+  .gran-boton.vehiculo .contenido-boton strong,
+  .gran-boton.servicio .contenido-boton strong,
+  .gran-boton.trabajos .contenido-boton strong,
+  .gran-boton.clientes .contenido-boton strong{font-size:clamp(23px,6.3vw,32px)}
+  .gran-boton .contenido-boton small,
+  .gran-boton.vehiculo .contenido-boton small,
+  .gran-boton.servicio .contenido-boton small,
+  .gran-boton.trabajos .contenido-boton small{font-size:clamp(15px,4.2vw,20px)}
+  .gran-boton .detalle-boton{font-size:11px}
+}
