@@ -3,62 +3,80 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>ElectroGrau · Recepción</title>
+  <meta name="theme-color" content="#101416">
+  <title>ElectroGrau · Sistema de gestión técnica</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
 </head>
 <body>
   <header class="cabecera">
-    <div class="marca"><span class="marca-simbolo">⚡</span><div><strong>Electro<span>Grau</span></strong><small>RECEPCIÓN · V0.1</small></div></div>
-    <div class="etiqueta">MODO DEMOSTRACIÓN · DATOS FICTICIOS</div>
+    <div class="marca"><span class="marca-simbolo">⚡</span><div><strong>Electro<span>Grau</span></strong><small>SISTEMA DE GESTIÓN TÉCNICA</small></div></div>
+    <div class="cabecera-derecha"><span class="estado"><span class="punto"></span> Servidor local</span><span class="etiqueta">DEMO · DATOS FICTICIOS</span></div>
   </header>
   <main class="contenedor">
     <section class="intro">
-      <div><p class="sobretitulo">LABORATORIO DE ELECTRÓNICA DEL AUTOMÓVIL</p><h1>Buenos días. ¿Qué recibimos hoy?</h1><p>Una recepción rápida para vehículos y módulos electrónicos.</p></div>
-      <div class="reloj" id="reloj"></div>
-    </section>
-    <section class="indicadores">
-      <div class="indicador"><small>CLIENTES DE PRUEBA</small><strong id="total-clientes">0</strong></div>
-      <div class="indicador"><small>ÓRDENES DE PRUEBA</small><strong id="total-ordenes">0</strong></div>
-      <div class="indicador"><small>ESTADO DEL SISTEMA</small><strong class="ok">Local</strong></div>
+      <div><p class="sobretitulo">CENTRO DE CONTROL · ELECTROGRAU</p><h1>Panel principal</h1><p>Recepción, laboratorio y seguimiento del taller. Todo de un vistazo.</p></div>
+      <div class="fecha"><span id="reloj"></span><small>Versión 0.2 · Prototipo local</small></div>
     </section>
 
-    <section class="panel">
-      <h2>Nueva orden de trabajo</h2>
-      <p class="secundario">Selecciona qué tipo de trabajo entra en ElectroGrau.</p>
+    <section id="inicio-panel">
+      <div class="seccion-titulo"><h2>¿Qué recibimos hoy?</h2><span>CREAR NUEVA ORDEN</span></div>
       <div class="opciones">
-        <button id="btn-vehiculo" class="opcion"><span class="ilustracion">🚗</span><strong>Recepción de vehículo</strong><small>Diagnosis, electricidad, programación y reparaciones</small><span class="accion">Crear orden →</span></button>
-        <button id="btn-modulo" class="opcion"><span class="ilustracion">🔧</span><strong>Recepción de servicio</strong><small>ECU · TCU · SRS · ABS · BCM · BSI · CAS · FEM</small><span class="accion">Crear orden →</span></button>
+        <button id="btn-vehiculo" class="opcion opcion-vehiculo" type="button"><span class="opcion-icono">🚗</span><span class="opcion-cuerpo"><strong>Recepción de vehículo</strong><small>Diagnosis avanzada, electricidad, programación y redes CAN BUS</small></span><span class="flecha">↗</span></button>
+        <button id="btn-modulo" class="opcion opcion-modulo" type="button"><span class="opcion-icono">🔧</span><span class="opcion-cuerpo"><strong>Recepción de servicio</strong><small>Centralitas, módulos, airbag, ABS, cuadros, llaves e IMMO</small></span><span class="flecha">↗</span></button>
       </div>
+
+      <div class="seccion-titulo"><h2>Estado del taller</h2><span>SEGUIMIENTO RÁPIDO</span></div>
+      <div class="indicadores">
+        <button class="indicador" data-vista="curso" type="button"><span class="indicador-icono">⚙️</span><strong id="trabajos-curso">0</strong><span>Trabajos en curso</span><small>Órdenes recibidas</small></button>
+        <button class="indicador" data-vista="entrega" type="button"><span class="indicador-icono">📦</span><strong>—</strong><span>Pendientes de entrega</span><small>Disponible próximamente</small></button>
+        <button class="indicador" data-vista="facturar" type="button"><span class="indicador-icono">🧾</span><strong>—</strong><span>Pendientes de facturar</span><small>Disponible próximamente</small></button>
+        <button class="indicador" data-vista="cobrar" type="button"><span class="indicador-icono">💶</span><strong>—</strong><span>Pendientes de cobro</span><small>Disponible próximamente</small></button>
+      </div>
+
+      <div class="seccion-titulo"><h2>Gestión y consultas</h2><span>ACCESO DIRECTO</span></div>
+      <div class="accesos">
+        <button class="acceso" data-vista="clientes" type="button"><span class="acceso-icono">👥</span><span><strong>Clientes</strong><small>Buscar y consultar los clientes de prueba</small></span><span class="flecha">↗</span></button>
+        <button class="acceso" data-vista="historial" type="button"><span class="acceso-icono">🕘</span><span><strong>Historial de trabajos</strong><small>Consultar órdenes por cliente, referencia o avería</small></span><span class="flecha">↗</span></button>
+      </div>
+      <section class="panel resumen-panel">
+        <div class="fila-titulo"><div><h2>Actividad reciente</h2><p class="secundario">Últimas órdenes registradas en esta sesión</p></div><button class="boton-texto" type="button" data-vista="historial">Ver historial →</button></div>
+        <div id="ordenes"><p class="vacio">Todavía no hay órdenes en esta sesión.</p></div>
+      </section>
     </section>
 
     <section id="formulario" class="panel oculto">
-      <div class="fila-titulo"><h2 id="titulo-form">Nueva orden</h2><button id="cerrar" class="boton-texto" type="button">Cerrar ×</button></div>
+      <div class="fila-titulo"><div><p class="sobretitulo">NUEVA ORDEN DE TRABAJO</p><h2 id="titulo-form">Nueva orden</h2></div><button id="cerrar" class="boton-texto" type="button">← Volver al panel</button></div>
+      <p class="secundario">Primero selecciona un cliente existente o crea uno ficticio.</p>
       <label for="busqueda">Buscar cliente por nombre, NIF o teléfono</label>
       <input id="busqueda" placeholder="Escribe para buscar..." autocomplete="off">
       <div id="resultados" class="resultados"></div>
-      <p class="secundario">¿No existe? Crea un cliente ficticio para probar.</p>
+      <div class="form-separador">CLIENTE NUEVO · SOLO DEMOSTRACIÓN</div>
       <div class="cuadricula">
         <div><label for="cliente-nombre">Nombre o razón social *</label><input id="cliente-nombre" maxlength="120" placeholder="Ej.: Taller Ejemplo"></div>
         <div><label for="cliente-telefono">Teléfono</label><input id="cliente-telefono" maxlength="30" placeholder="600 000 000"></div>
-        <div><label for="cliente-nif">NIF (solo ficticio)</label><input id="cliente-nif" maxlength="20" placeholder="Prueba sin NIF"></div>
+        <div><label for="cliente-nif">NIF (solo ficticio)</label><input id="cliente-nif" maxlength="20" placeholder="Dejar vacío"></div>
         <div><label for="cliente-tipo">Tipo de cliente</label><select id="cliente-tipo"><option value="particular">Particular</option><option value="taller">Taller</option><option value="empresa">Empresa</option></select></div>
       </div>
-      <button id="guardar-cliente" class="boton-secundario">+ Crear cliente de prueba</button>
+      <button id="guardar-cliente" class="boton-secundario" type="button">+ Crear cliente de prueba</button>
       <p id="cliente-seleccionado" class="seleccionado">Todavía no hay cliente seleccionado</p>
+      <div class="form-separador">DATOS DE LA RECEPCIÓN</div>
       <div class="cuadricula">
         <div><label id="etiqueta-referencia" for="referencia">Matrícula</label><input id="referencia" maxlength="70" placeholder="Ej.: 1234-ABC"></div>
         <div><label for="descripcion">Descripción de la avería *</label><textarea id="descripcion" rows="3" maxlength="500" placeholder="Describe el trabajo solicitado"></textarea></div>
       </div>
-      <button id="crear-orden" class="boton-principal">Guardar orden de demostración</button>
+      <button id="crear-orden" class="boton-principal" type="button">Guardar orden de demostración</button>
       <p id="mensaje" class="mensaje" role="status" aria-live="polite"></p>
     </section>
 
-    <section class="panel">
-      <h2>Últimas órdenes</h2>
-      <div id="ordenes"><p class="vacio">Todavía no hay órdenes. ¡Prueba creando la primera!</p></div>
+    <section id="consultas" class="panel oculto">
+      <div class="fila-titulo"><div><p class="sobretitulo">CONSULTAS · DEMOSTRACIÓN</p><h2 id="titulo-consultas">Historial de trabajos</h2></div><button id="cerrar-consultas" class="boton-texto" type="button">← Volver al panel</button></div>
+      <p id="info-consultas" class="secundario"></p>
+      <label for="filtro-consultas">Buscar en esta sección</label>
+      <input id="filtro-consultas" placeholder="Nombre, matrícula, centralita, avería...">
+      <div id="lista-consultas" class="lista-consultas"></div>
     </section>
   </main>
-  <footer>ElectroGrau · Prototipo local V0.1 · No introducir datos personales reales</footer>
+  <footer>ElectroGrau · V0.2 · Prototipo local sin almacenamiento permanente · No introducir datos reales</footer>
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>
