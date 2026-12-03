@@ -1,4 +1,4 @@
-"""ElectroGrau Recepción V0.8 · SQLite local de demostración.
+"""ElectroGrau Recepción V0.9 · SQLite local de demostración.
 
 ATENCIÓN: todavía NO apta para datos personales reales:
 faltan autenticación, permisos, copias de seguridad verificadas y revisión RGPD.
@@ -14,6 +14,7 @@ app.json.ensure_ascii = False
 app.config.setdefault("DATABASE", str(Path(__file__).resolve().parent / "instance" / "electrograu_demo.sqlite3"))
 TIPOS_CLIENTE = {"particular", "taller", "empresa"}
 TIPOS_ORDEN = {"vehiculo": "Vehículo", "modulo": "Módulo electrónico"}
+ESTADOS_ORDEN = {"Recibido", "En proceso", "Finalizado", "Archivado"}
 
 
 def conexion():
@@ -83,6 +84,15 @@ def inicializar():
         );
         CREATE INDEX IF NOT EXISTS idx_objetos_cliente ON objetos(cliente_id,tipo);
         CREATE INDEX IF NOT EXISTS idx_objetos_identificador ON objetos(identificador_norm);
+        CREATE TABLE IF NOT EXISTS historial_ordenes(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            orden_id INTEGER NOT NULL REFERENCES ordenes(id),
+            fecha TEXT NOT NULL,
+            accion TEXT NOT NULL,
+            detalle TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_historial_orden ON historial_ordenes(orden_id,id);
+
 
         """)
         columnas = {fila["name"] for fila in db.execute("PRAGMA table_info(ordenes)")}
@@ -119,8 +129,9 @@ def resumen():
     with conexion() as db:
         clientes = db.execute("SELECT COUNT(*) FROM clientes").fetchone()[0]
         ordenes = db.execute("SELECT COUNT(*) FROM ordenes").fetchone()[0]
+        activos = db.execute("SELECT COUNT(*) FROM ordenes WHERE estado IN ('Recibido','En proceso')").fetchone()[0]
         ultimas = db.execute("SELECT * FROM ordenes ORDER BY id DESC LIMIT 5").fetchall()
-    return jsonify({"clientes": clientes, "ordenes": ordenes,
+    return jsonify({"clientes": clientes, "ordenes": ordenes, "ordenes_en_curso": activos,
                     "ordenes_recientes": [orden_publica(x) for x in ultimas]})
 
 
@@ -136,6 +147,60 @@ def listar_ordenes():
     with conexion() as db:
         filas = db.execute("SELECT * FROM ordenes ORDER BY id").fetchall()
     return jsonify([orden_publica(x) for x in filas])
+
+
+
+@app.get("/api/ordenes/<int:orden_id>")
+def detalle_orden(orden_id):
+    with conexion() as db:
+        orden = db.execute("SELECT * FROM ordenes WHERE id=?", (orden_id,)).fetchone()
+        if orden is None:
+            return jsonify({"error": "Orden no encontrada."}), 404
+        historial = db.execute(
+            "SELECT id,fecha,accion,detalle FROM historial_ordenes "
+            "WHERE orden_id=? ORDER BY id DESC", (orden_id,)).fetchall()
+    return jsonify({"orden": orden_publica(orden),
+                    "historial": [dict(x) for x in historial]})
+
+
+@app.put("/api/ordenes/<int:orden_id>")
+def actualizar_orden(orden_id):
+    datos = request.get_json(silent=True)
+    if not isinstance(datos, dict):
+        return jsonify({"error": "Datos de orden no válidos."}), 400
+    obligatorios = ("descripcion", "referencia", "estado")
+    if any(k not in datos for k in obligatorios):
+        return jsonify({"error": "Faltan datos de la orden."}), 400
+    descripcion = limpio(datos["descripcion"], 500)
+    referencia = limpio(datos["referencia"], 70)
+    estado = limpio(datos["estado"], 30)
+    if not descripcion:
+        return jsonify({"error": "La descripción de la avería no puede quedar vacía."}), 400
+    if estado not in ESTADOS_ORDEN:
+        return jsonify({"error": "Estado de trabajo no válido."}), 400
+    ahora = datetime.now().strftime("%d/%m/%Y %H:%M:%S")
+    with conexion() as db:
+        db.execute("BEGIN IMMEDIATE")
+        anterior = db.execute("SELECT * FROM ordenes WHERE id=?", (orden_id,)).fetchone()
+        if anterior is None:
+            return jsonify({"error": "Orden no encontrada."}), 404
+        cambios = []
+        if anterior["estado"] != estado:
+            cambios.append(("Estado", anterior["estado"], estado))
+        if anterior["descripcion"] != descripcion:
+            cambios.append(("Trabajo solicitado", anterior["descripcion"], descripcion))
+        if anterior["referencia"] != referencia:
+            cambios.append(("Referencia", anterior["referencia"], referencia))
+        if cambios:
+            db.execute("UPDATE ordenes SET referencia=?, descripcion=?, estado=? WHERE id=?",
+                       (referencia, descripcion, estado, orden_id))
+            for campo, antes, despues in cambios:
+                detalle = f"{campo}: {antes or '(vacío)'} → {despues or '(vacío)'}"
+                db.execute(
+                    "INSERT INTO historial_ordenes(orden_id,fecha,accion,detalle) "
+                    "VALUES (?,?,?,?)", (orden_id, ahora, campo, detalle))
+        orden = db.execute("SELECT * FROM ordenes WHERE id=?", (orden_id,)).fetchone()
+    return jsonify({"orden": orden_publica(orden), "cambios": len(cambios)})
 
 
 @app.get("/api/buscar")
@@ -367,6 +432,10 @@ def alta_orden():
             (numero, cliente_id, cliente["nombre"], cliente["nif"],
              tipo, referencia, descripcion, "Recibido", fecha, objeto_id))
         orden = db.execute("SELECT * FROM ordenes WHERE id=?", (cur.lastrowid,)).fetchone()
+        db.execute(
+            "INSERT INTO historial_ordenes(orden_id,fecha,accion,detalle) VALUES(?,?,?,?)",
+            (orden["id"], datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
+             "Creación", "Orden recibida"))
     return jsonify(orden_publica(orden)), 201
 
 
