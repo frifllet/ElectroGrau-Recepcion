@@ -59,6 +59,7 @@ function abrir(tipo, clientePreseleccionado = null) {
   el("objeto-existente").replaceChildren(new Option("Selecciona un cliente primero", ""));
   for(const id of camposObjeto) el("obj-"+id).value = "";
   if(clienteActual) seleccionar(clienteActual);
+  actualizarReferenciaRecepcion();
   mensaje("");
   mostrar("formulario");
 }
@@ -82,6 +83,7 @@ function seleccionar(c) {
   el("alta-cliente-panel").classList.add("oculto");
   el("mostrar-alta-cliente").classList.add("oculto");
   el("resultados").replaceChildren();
+  actualizarReferenciaRecepcion();
   mensaje("Cliente listo para la orden.");
   cargarObjetosRecepcion();
 }
@@ -121,13 +123,19 @@ async function cargarObjetosRecepcion() {
     const disponibles=objetos.filter(o=>o.tipo===tipoOrden);
     disponibles.forEach(o=>selector.add(new Option(tituloObjeto(o),String(o.id))));
     if(disponibles.length===1)seleccionarObjeto(disponibles[0]);
+    actualizarReferenciaRecepcion();
   } catch(e){mensaje(e.message,true);}
 }
 function seleccionarObjeto(o) {
   el("objeto-existente").value=String(o.id);
   el("objeto-nuevo-check").checked=false;
   el("objeto-nuevo-campos").classList.add("oculto");
-  el("referencia").value=o.identificador || o.vin || o.serie || "";
+  actualizarReferenciaRecepcion();
+}
+function actualizarReferenciaRecepcion() {
+  const asociada=Boolean(el("objeto-existente").value || el("objeto-nuevo-check").checked);
+  el("referencia-manual-panel").classList.toggle("oculto", asociada);
+  if(asociada)el("referencia").value="";
 }
 function actualizarCamposObjeto() {
   const veh=tipoOrden==="vehiculo";
@@ -139,7 +147,8 @@ function actualizarCamposObjeto() {
 el("objeto-nuevo-check").addEventListener("change",()=>{
   const nuevo=el("objeto-nuevo-check").checked;
   el("objeto-nuevo-campos").classList.toggle("oculto",!nuevo);
-  if(nuevo){el("objeto-existente").value="";el("referencia").value="";}
+  if(nuevo)el("objeto-existente").value="";
+  actualizarReferenciaRecepcion();
 });
 el("objeto-existente").addEventListener("change",async()=>{
   if(el("objeto-existente").value){
@@ -149,7 +158,8 @@ el("objeto-existente").addEventListener("change",async()=>{
       const data=await solicitar("/api/objetos/"+encodeURIComponent(el("objeto-existente").value));
       if(String(data.objeto.id)===el("objeto-existente").value)seleccionarObjeto(data.objeto);
     }catch(e){mensaje(e.message,true);}
-  } else el("referencia").value="";
+  }
+  actualizarReferenciaRecepcion();
 });
 el("mostrar-alta-cliente").addEventListener("click",()=>{
   el("alta-cliente-panel").classList.remove("oculto");
@@ -170,6 +180,7 @@ el("cambiar-cliente").addEventListener("click",()=>{
   el("busqueda").value="";
   el("resultados").replaceChildren();
   el("objeto-existente").replaceChildren(new Option("Selecciona un cliente primero", ""));
+  actualizarReferenciaRecepcion();
   mensaje("");
   el("busqueda").focus();
 });
