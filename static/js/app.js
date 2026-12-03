@@ -48,12 +48,11 @@ function abrir(tipo, clientePreseleccionado = null) {
   el("resultados").replaceChildren();
   filtroTipoCliente = "todos";
   document.querySelectorAll(".filtro-cliente").forEach(b=>b.classList.toggle("activo",b.dataset.tipo==="todos"));
-  if (clienteActual) seleccionar(clienteActual);
   el("objeto-nuevo-check").checked = false;
   el("objeto-nuevo-campos").classList.add("oculto");
   el("objeto-existente").replaceChildren(new Option("Selecciona un cliente primero", ""));
   for(const id of camposObjeto) el("obj-"+id).value = "";
-  if(clienteActual) cargarObjetosRecepcion();
+  if(clienteActual) seleccionar(clienteActual);
   mensaje("");
   mostrar("formulario");
 }
