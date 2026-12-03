@@ -302,3 +302,84 @@ def test_v010_listado_de_elementos_solo_del_cliente(cliente_api):
     assert {x["identificador"] for x in propios} == {
         "Bosch EDC17C10", "TRUMAN ED4567", "Siemens SRS"
     }
+
+
+def test_v012_recepcion_pendiente_firma_e_inmutabilidad(cliente_api):
+    import base64
+    firma = "data:image/png;base64," + base64.b64encode(
+        b"\x89PNG\r\n\x1a\n" + b"x" * 150
+    ).decode()
+    c = cliente_api.post("/api/clientes", json={"nombre": "Taller Ficticio"}).get_json()
+    o = cliente_api.post("/api/ordenes", json={"cliente_id": c["id"],
+        "tipo": "modulo", "referencia": "Bosch DEMO", "descripcion": "No comunica"}).get_json()
+    url = f"/api/ordenes/{o['id']}"
+    assert cliente_api.get(url).get_json()["recepcion"] is None
+    r = cliente_api.post(url + "/recepcion", json={
+        "firmante": "Responsable Demo", "firma": firma,
+        "informacion_entregada": True, "modo_presupuesto": "pendiente",
+        "importe_presupuesto": "", "aceptacion_presupuesto": False
+    })
+    assert r.status_code == 201
+    assert len(r.get_json()["huella_sha256"]) == 64
+    assert cliente_api.post(url + "/recepcion", json={
+        "firmante": "Otra persona", "firma": firma,
+        "informacion_entregada": True, "modo_presupuesto": "pendiente"
+    }).status_code == 409
+    detalle = cliente_api.get(url).get_json()
+    assert detalle["recepcion"]["modo_presupuesto"] == "pendiente"
+    assert detalle["recepcion"]["aceptacion_presupuesto"] == 0
+    assert cliente_api.get(url + "/resguardo").status_code == 200
+    assert "PROTOTIPO" in cliente_api.get(url + "/resguardo").get_data(as_text=True)
+
+
+def test_v012_presupuesto_cerrado_solo_tras_aceptacion_separada(cliente_api):
+    import base64
+    firma = "data:image/png;base64," + base64.b64encode(
+        b"\x89PNG\r\n\x1a\n" + b"x" * 150
+    ).decode()
+    c = cliente_api.post("/api/clientes", json={"nombre": "Prueba"}).get_json()
+    o = cliente_api.post("/api/ordenes", json={"cliente_id": c["id"],
+        "tipo": "vehiculo", "referencia": "0000-TEST", "descripcion": "Trabajo fijo"}).get_json()
+    base = {"firmante": "Prueba", "firma": firma, "informacion_entregada": True,
+        "modo_presupuesto": "cerrado", "importe_presupuesto": "120.00"}
+    url = f"/api/ordenes/{o['id']}/recepcion"
+    assert cliente_api.post(url, json={**base, "aceptacion_presupuesto": False}).status_code == 400
+    assert cliente_api.post(url, json={**base, "aceptacion_presupuesto": True}).status_code == 201
+    recibida = cliente_api.get(f"/api/ordenes/{o['id']}").get_json()["recepcion"]
+    assert recibida["importe_presupuesto"] == "120.00"
+    assert recibida["aceptacion_presupuesto"] == 1
+
+
+def test_v012_notas_y_busqueda_de_experiencia(cliente_api):
+    c = cliente_api.post("/api/clientes", json={"nombre": "Taller Demo"}).get_json()
+    o = cliente_api.post("/api/ordenes", json={"cliente_id": c["id"],
+        "tipo": "vehiculo", "referencia": "Fiat Punto", "descripcion": "Airbag"}).get_json()
+    u = f"/api/ordenes/{o['id']}/intervenciones"
+    r = cliente_api.post(u, json={"concepto": "Desmontar airbag lateral",
+        "detalle": "Extracción del guarnecido", "minutos": 58, "categoria": "SRS"})
+    assert r.status_code == 201
+    assert cliente_api.get(f"/api/ordenes/{o['id']}").get_json()["minutos_totales"] == 58
+    busqueda = cliente_api.get("/api/intervenciones/buscar?q=fiat").get_json()
+    assert len(busqueda) == 1
+    assert busqueda[0]["minutos"] == 58
+    assert cliente_api.post(u,json={"concepto":"", "minutos": -1}).status_code == 400
+
+
+def test_v012_adjuntos_y_entrega(cliente_api):
+    from io import BytesIO
+    c = cliente_api.post("/api/clientes", json={"nombre": "Taller"}).get_json()
+    o = cliente_api.post("/api/ordenes", json={"cliente_id": c["id"],
+        "tipo": "modulo", "referencia": "ECU", "descripcion": "Reparar"}).get_json()
+    url = f"/api/ordenes/{o['id']}"
+    img = b"\x89PNG\r\n\x1a\n" + b"x" * 100
+    r = cliente_api.post(url + "/adjuntos",
+        data={"archivo": (BytesIO(img), "placa.png")}, content_type="multipart/form-data")
+    assert r.status_code == 201
+    adj = r.get_json()
+    assert cliente_api.get(url + f"/adjuntos/{adj['id']}").data == img
+    assert cliente_api.post(url+"/entrega", json={"receptor":"Persona"}).status_code == 400
+    assert cliente_api.put(url,json={"estado":"Finalizado","referencia":"ECU",
+        "descripcion":"Reparar"}).status_code == 200
+    assert cliente_api.post(url+"/entrega", json={"receptor":"Persona"}).status_code == 201
+    assert cliente_api.post(url+"/entrega", json={"receptor":"Persona"}).status_code == 409
+    assert cliente_api.get(url).get_json()["entrega"]["receptor"] == "Persona"
