@@ -1,9 +1,10 @@
 "use strict";
 let tipoOrden = null;
 let clienteActual = null;
+let vistaConsulta = "";
 const el = (id) => document.getElementById(id);
-const mensaje = (texto, error = false) => {
-  el("mensaje").textContent = texto;
+const mensaje = (valor, error = false) => {
+  el("mensaje").textContent = valor;
   el("mensaje").className = "mensaje " + (error ? "error" : "exito");
 };
 const texto = (tag, content, cls) => {
@@ -12,7 +13,6 @@ const texto = (tag, content, cls) => {
   if (cls) node.className = cls;
   return node;
 };
-
 async function solicitar(ruta, opciones) {
   const respuesta = await fetch(ruta, opciones);
   const datos = await respuesta.json();
@@ -20,6 +20,12 @@ async function solicitar(ruta, opciones) {
   return datos;
 }
 
+function mostrar(id) {
+  for (const destino of ["inicio-panel", "formulario", "consultas"]) {
+    el(destino).classList.toggle("oculto", destino !== id);
+  }
+  window.scrollTo({top: 0, behavior: "smooth"});
+}
 function abrir(tipo) {
   tipoOrden = tipo;
   clienteActual = null;
@@ -27,12 +33,15 @@ function abrir(tipo) {
   el("titulo-form").textContent = tipo === "vehiculo" ? "Recepción de vehículo" : "Recepción de servicio";
   el("etiqueta-referencia").textContent = tipo === "vehiculo" ? "Matrícula" : "Referencia del módulo / fabricante";
   el("referencia").placeholder = tipo === "vehiculo" ? "Ej.: 1234-ABC" : "Ej.: Bosch EDC17C10";
-  el("formulario").classList.remove("oculto");
-  el("formulario").scrollIntoView({ behavior: "smooth" });
+  el("busqueda").value = "";
+  el("resultados").replaceChildren();
+  mensaje("");
+  mostrar("formulario");
 }
 el("btn-vehiculo").addEventListener("click", () => abrir("vehiculo"));
 el("btn-modulo").addEventListener("click", () => abrir("modulo"));
-el("cerrar").addEventListener("click", () => el("formulario").classList.add("oculto"));
+el("cerrar").addEventListener("click", () => mostrar("inicio-panel"));
+el("cerrar-consultas").addEventListener("click", () => mostrar("inicio-panel"));
 
 function seleccionar(c) {
   clienteActual = c;
@@ -40,7 +49,6 @@ function seleccionar(c) {
   el("resultados").replaceChildren();
   mensaje("Cliente listo para la orden.");
 }
-
 el("busqueda").addEventListener("input", async () => {
   const termino = el("busqueda").value.trim();
   if (!termino) { el("resultados").replaceChildren(); return; }
@@ -55,7 +63,6 @@ el("busqueda").addEventListener("input", async () => {
     });
   } catch (e) { mensaje(e.message, true); }
 });
-
 el("guardar-cliente").addEventListener("click", async () => {
   try {
     const c = await solicitar("/api/clientes", {
@@ -71,7 +78,6 @@ el("guardar-cliente").addEventListener("click", async () => {
     el("cliente-nif").value = "";
   } catch (e) { mensaje(e.message, true); }
 });
-
 el("crear-orden").addEventListener("click", async () => {
   if (!clienteActual) { mensaje("Selecciona o crea primero un cliente.", true); return; }
   try {
@@ -89,25 +95,80 @@ el("crear-orden").addEventListener("click", async () => {
   } catch (e) { mensaje(e.message, true); }
 });
 
+function tarjetaOrden(o) {
+  const bloque = document.createElement("article");
+  bloque.className = "orden";
+  bloque.append(texto("strong", o.numero + " · " + o.cliente));
+  bloque.append(texto("p", o.tipo + (o.referencia ? " · " + o.referencia : "") + " — " + o.descripcion));
+  bloque.append(texto("div", o.fecha + " · " + o.estado, "detalle"));
+  return bloque;
+}
 async function actualizar() {
   const datos = await solicitar("/api/resumen");
-  el("total-clientes").textContent = datos.clientes;
-  el("total-ordenes").textContent = datos.ordenes;
+  el("trabajos-curso").textContent = datos.ordenes;
   const lista = el("ordenes");
   lista.replaceChildren();
   if (!datos.ordenes_recientes.length) {
-    lista.append(texto("p", "Todavía no hay órdenes. ¡Prueba creando la primera!", "vacio"));
+    lista.append(texto("p", "Todavía no hay órdenes en esta sesión.", "vacio"));
   }
-  datos.ordenes_recientes.forEach(o => {
-    const bloque = document.createElement("article");
-    bloque.className = "orden";
-    bloque.append(texto("strong", o.numero + " · " + o.cliente));
-    bloque.append(texto("p", o.tipo + (o.referencia ? " · " + o.referencia : "") + " — " + o.descripcion));
-    bloque.append(texto("div", o.fecha + " · " + o.estado, "detalle"));
-    lista.append(bloque);
+  datos.ordenes_recientes.forEach(o => lista.append(tarjetaOrden(o)));
+}
+
+function vista(v) {
+  vistaConsulta = v;
+  el("filtro-consultas").value = "";
+  const titulos = {
+    clientes: "Clientes", historial: "Historial de trabajos",
+    curso: "Trabajos en curso", entrega: "Pendientes de entrega",
+    facturar: "Pendientes de facturar", cobrar: "Pendientes de cobro"
+  };
+  el("titulo-consultas").textContent = titulos[v];
+  el("info-consultas").textContent = v === "clientes" ? "Clientes creados en esta sesión de demostración." :
+    ["historial", "curso"].includes(v) ? "Consulta y busca órdenes creadas durante esta sesión." :
+    "Este apartado se activará cuando incorporemos estados, facturación y cobros.";
+  el("filtro-consultas").classList.toggle("oculto", !["clientes", "historial", "curso"].includes(v));
+  document.querySelector('label[for="filtro-consultas"]').classList.toggle("oculto", !["clientes", "historial", "curso"].includes(v));
+  mostrar("consultas");
+  cargarConsulta();
+}
+document.querySelectorAll("[data-vista]").forEach(b => b.addEventListener("click", () => vista(b.dataset.vista)));
+el("filtro-consultas").addEventListener("input", cargarConsulta);
+async function cargarConsulta() {
+  const lista = el("lista-consultas");
+  lista.replaceChildren();
+  if (["entrega", "facturar", "cobrar"].includes(vistaConsulta)) {
+    const aviso = texto("div", "Todavía no hay seguimiento de entrega, facturación o cobros en esta versión. Los guiones del panel indican que estos datos aún no se calculan.", "aviso-funcion");
+    lista.append(aviso);
+    return;
+  }
+  try {
+    const url = vistaConsulta === "clientes" ? "/api/clientes" : "/api/ordenes";
+    const datos = await solicitar(url);
+    const q = el("filtro-consultas").value.trim().toLocaleLowerCase("es");
+    const filtrados = datos.filter(obj => Object.values(obj).some(valor => String(valor).toLocaleLowerCase("es").includes(q)));
+    if (!filtrados.length) {
+      lista.append(texto("p", "No hay resultados para esta búsqueda.", "vacio"));
+      return;
+    }
+    filtrados.slice().reverse().forEach(obj => {
+      if (vistaConsulta !== "clientes") {
+        lista.append(tarjetaOrden(obj));
+      } else {
+        const card = document.createElement("article");
+        card.className = "orden";
+        card.append(texto("strong", obj.nombre));
+        card.append(texto("p", obj.tipo + (obj.telefono ? " · " + obj.telefono : "") + (obj.nif ? " · " + obj.nif : "")));
+        lista.append(card);
+      }
+    });
+  } catch (e) {
+    lista.append(texto("p", "No se pudieron cargar los datos: " + e.message, "mensaje error"));
+  }
+}
+function fechaActual() {
+  el("reloj").textContent = new Date().toLocaleDateString("es-ES", {
+    weekday: "long", day: "numeric", month: "long", year: "numeric"
   });
 }
-el("reloj").textContent = new Date().toLocaleDateString("es-ES", {
-  weekday: "long", day: "numeric", month: "long", year: "numeric"
-});
+fechaActual();
 actualizar().catch(console.error);
