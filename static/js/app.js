@@ -2,6 +2,8 @@
 let tipoOrden = null;
 let clienteActual = null;
 let vistaConsulta = "";
+let filtroTipoCliente = "todos";
+let numeroBusqueda = 0;
 const el = (id) => document.getElementById(id);
 const mensaje = (valor, error = false) => {
   el("mensaje").textContent = valor;
@@ -35,6 +37,8 @@ function abrir(tipo) {
   el("referencia").placeholder = tipo === "vehiculo" ? "Ej.: 1234-ABC" : "Ej.: Bosch EDC17C10";
   el("busqueda").value = "";
   el("resultados").replaceChildren();
+  filtroTipoCliente = "todos";
+  document.querySelectorAll(".filtro-cliente").forEach(b=>b.classList.toggle("activo",b.dataset.tipo==="todos"));
   mensaje("");
   mostrar("formulario");
 }
@@ -53,33 +57,46 @@ function seleccionar(c) {
   el("resultados").replaceChildren();
   mensaje("Cliente listo para la orden.");
 }
-el("busqueda").addEventListener("input", async () => {
+async function buscarClientes() {
   const termino = el("busqueda").value.trim();
+  const secuencia = ++numeroBusqueda;
   if (!termino) { el("resultados").replaceChildren(); return; }
   try {
     const clientes = await solicitar("/api/buscar?q=" + encodeURIComponent(termino));
+    if (secuencia !== numeroBusqueda) return;
     el("resultados").replaceChildren();
-    clientes.forEach(c => {
-      const boton = texto("button", c.nombre + " · " + (c.telefono || c.nif || c.tipo), "resultado");
+    const filtrados = clientes.filter(c => filtroTipoCliente==="todos" || c.tipo===filtroTipoCliente);
+    if(!filtrados.length) el("resultados").append(texto("p","No hay coincidencias. Puedes crear un cliente nuevo.","vacio"));
+    filtrados.forEach(c => {
+      const boton = texto("button", c.nombre + " · " + c.tipo + (c.telefono ? " · " + c.telefono : ""), "resultado");
       boton.type = "button";
       boton.addEventListener("click", () => seleccionar(c));
       el("resultados").append(boton);
     });
   } catch (e) { mensaje(e.message, true); }
-});
+}
+el("busqueda").addEventListener("input", buscarClientes);
+document.querySelectorAll(".filtro-cliente").forEach(b => b.addEventListener("click", () => {
+  filtroTipoCliente = b.dataset.tipo;
+  document.querySelectorAll(".filtro-cliente").forEach(x=>x.classList.toggle("activo",x===b));
+  buscarClientes();
+}));
 el("guardar-cliente").addEventListener("click", async () => {
   try {
     const c = await solicitar("/api/clientes", {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
         nombre: el("cliente-nombre").value, telefono: el("cliente-telefono").value,
-        nif: el("cliente-nif").value, tipo: el("cliente-tipo").value
+        nif: el("cliente-nif").value, tipo: el("cliente-tipo").value,
+        email: el("cliente-email").value, contacto: el("cliente-contacto").value,
+        domicilio: el("cliente-domicilio").value, cp: el("cliente-cp").value,
+        localidad: el("cliente-localidad").value, provincia: el("cliente-provincia").value
       })
     });
     seleccionar(c);
     el("cliente-nombre").value = "";
     el("cliente-telefono").value = "";
-    el("cliente-nif").value = "";
+    for(const id of ["cliente-nif","cliente-email","cliente-contacto","cliente-domicilio","cliente-cp","cliente-localidad","cliente-provincia"]) el(id).value = "";
   } catch (e) { mensaje(e.message, true); }
 });
 el("crear-orden").addEventListener("click", async () => {
@@ -92,7 +109,7 @@ el("crear-orden").addEventListener("click", async () => {
         descripcion: el("descripcion").value
       })
     });
-    mensaje("¡Orden " + orden.numero + " creada correctamente!");
+    mensaje("¡Orden " + orden.numero + " guardada en SQLite! Se conservará al reiniciar.");
     el("descripcion").value = "";
     el("referencia").value = "";
     await actualizar();
@@ -113,7 +130,7 @@ async function actualizar() {
   const lista = el("ordenes");
   lista.replaceChildren();
   if (!datos.ordenes_recientes.length) {
-    lista.append(texto("p", "Todavía no hay órdenes en esta sesión.", "vacio"));
+    lista.append(texto("p", "Todavía no hay órdenes registradas.", "vacio"));
   }
   datos.ordenes_recientes.forEach(o => lista.append(tarjetaOrden(o)));
 }
@@ -127,8 +144,8 @@ function vista(v) {
     facturar: "Pendientes de facturar", cobrar: "Pendientes de cobro"
   };
   el("titulo-consultas").textContent = titulos[v];
-  el("info-consultas").textContent = v === "clientes" ? "Clientes creados en esta sesión de demostración." :
-    ["historial", "curso"].includes(v) ? "Consulta y busca órdenes creadas durante esta sesión." :
+  el("info-consultas").textContent = v === "clientes" ? "Clientes ficticios guardados en la base de datos local." :
+    ["historial", "curso"].includes(v) ? "Consulta y busca las órdenes ficticias conservadas en SQLite." :
     "Este apartado se activará cuando incorporemos estados, facturación y cobros.";
   el("filtro-consultas").classList.toggle("oculto", !["clientes", "historial", "curso"].includes(v));
   document.querySelector('label[for="filtro-consultas"]').classList.toggle("oculto", !["clientes", "historial", "curso"].includes(v));
@@ -148,8 +165,9 @@ async function cargarConsulta() {
   try {
     const url = vistaConsulta === "clientes" ? "/api/clientes" : "/api/ordenes";
     const datos = await solicitar(url);
-    const q = el("filtro-consultas").value.trim().toLocaleLowerCase("es");
-    const filtrados = datos.filter(obj => Object.values(obj).some(valor => String(valor).toLocaleLowerCase("es").includes(q)));
+    const normal = (v) => String(v ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/\\s+/g,"");
+    const q = normal(el("filtro-consultas").value.trim());
+    const filtrados = datos.filter(obj => Object.values(obj).some(valor => normal(valor).includes(q)));
     if (!filtrados.length) {
       lista.append(texto("p", "No hay resultados para esta búsqueda.", "vacio"));
       return;
