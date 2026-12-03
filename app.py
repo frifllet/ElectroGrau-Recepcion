@@ -1,16 +1,21 @@
-"""ElectroGrau Recepción V0.9 · SQLite local de demostración.
+"""ElectroGrau Recepción V0.12 · SQLite local de demostración.
 
 ATENCIÓN: todavía NO apta para datos personales reales:
 faltan autenticación, permisos, copias de seguridad verificadas y revisión RGPD.
 """
 from datetime import datetime, date
 from pathlib import Path
+from hashlib import sha256
+from uuid import uuid4
+import base64
+import json
 import sqlite3
 import unicodedata
-from flask import Flask, render_template, request, jsonify
+from flask import Flask, render_template, request, jsonify, send_from_directory, abort, render_template_string
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
+app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 app.config.setdefault("DATABASE", str(Path(__file__).resolve().parent / "instance" / "electrograu_demo.sqlite3"))
 TIPOS_CLIENTE = {"particular", "taller", "empresa"}
 TIPOS_ORDEN = {"vehiculo": "Vehículo", "modulo": "Módulo electrónico"}
@@ -92,6 +97,44 @@ def inicializar():
             detalle TEXT NOT NULL DEFAULT ''
         );
         CREATE INDEX IF NOT EXISTS idx_historial_orden ON historial_ordenes(orden_id,id);
+        CREATE TABLE IF NOT EXISTS recepciones_firmadas(
+            orden_id INTEGER PRIMARY KEY REFERENCES ordenes(id),
+            fecha TEXT NOT NULL,
+            firmante TEXT NOT NULL,
+            informacion_entregada INTEGER NOT NULL,
+            modo_presupuesto TEXT NOT NULL,
+            importe_presupuesto TEXT NOT NULL DEFAULT '',
+            aceptacion_presupuesto INTEGER NOT NULL DEFAULT 0,
+            texto_version TEXT NOT NULL,
+            instantanea_json TEXT NOT NULL,
+            firma_png_base64 TEXT NOT NULL,
+            huella_sha256 TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS intervenciones(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            orden_id INTEGER NOT NULL REFERENCES ordenes(id),
+            fecha TEXT NOT NULL,
+            concepto TEXT NOT NULL,
+            detalle TEXT NOT NULL DEFAULT '',
+            minutos INTEGER NOT NULL DEFAULT 0 CHECK(minutos >= 0),
+            categoria TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_intervenciones_orden ON intervenciones(orden_id,id);
+        CREATE TABLE IF NOT EXISTS adjuntos(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            orden_id INTEGER NOT NULL REFERENCES ordenes(id),
+            fecha TEXT NOT NULL,
+            nombre TEXT NOT NULL,
+            archivo TEXT NOT NULL UNIQUE,
+            tamano INTEGER NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS entregas(
+            orden_id INTEGER PRIMARY KEY REFERENCES ordenes(id),
+            fecha TEXT NOT NULL,
+            receptor TEXT NOT NULL,
+            observaciones TEXT NOT NULL DEFAULT ''
+        );
+
 
 
         """)
@@ -159,8 +202,21 @@ def detalle_orden(orden_id):
         historial = db.execute(
             "SELECT id,fecha,accion,detalle FROM historial_ordenes "
             "WHERE orden_id=? ORDER BY id DESC", (orden_id,)).fetchall()
+        recepcion = db.execute("SELECT fecha,firmante,informacion_entregada,"
+            "modo_presupuesto,importe_presupuesto,aceptacion_presupuesto,huella_sha256 "
+            "FROM recepciones_firmadas WHERE orden_id=?", (orden_id,)).fetchone()
+        intervenciones = db.execute("SELECT * FROM intervenciones WHERE orden_id=? ORDER BY id DESC",
+                                   (orden_id,)).fetchall()
+        adjuntos = db.execute("SELECT * FROM adjuntos WHERE orden_id=? ORDER BY id DESC",
+                             (orden_id,)).fetchall()
+        entrega = db.execute("SELECT * FROM entregas WHERE orden_id=?", (orden_id,)).fetchone()
     return jsonify({"orden": orden_publica(orden),
-                    "historial": [dict(x) for x in historial]})
+                    "historial": [dict(x) for x in historial],
+                    "recepcion": dict(recepcion) if recepcion else None,
+                    "intervenciones": [dict(x) for x in intervenciones],
+                    "adjuntos": [dict(x) for x in adjuntos],
+                    "entrega": dict(entrega) if entrega else None,
+                    "minutos_totales": sum(x["minutos"] for x in intervenciones)})
 
 
 @app.put("/api/ordenes/<int:orden_id>")
@@ -437,6 +493,225 @@ def alta_orden():
             (orden["id"], datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
              "Creación", "Orden recibida"))
     return jsonify(orden_publica(orden)), 201
+
+
+
+# V0.12: prototipo de recogida de firma, aceptación y diario técnico.
+# Estos registros NO constituyen por sí mismos firma electrónica certificada
+# ni resguardo de depósito legalmente homologado.
+TEXTO_LEGAL_VERSION = "PROTOTIPO-2026-12-03"
+TIPOS_PRESUPUESTO = {"pendiente", "cerrado"}
+
+
+@app.post("/api/ordenes/<int:orden_id>/recepcion")
+def firmar_recepcion_demo(orden_id):
+    datos = request.get_json(silent=True) or {}
+    firmante = limpio(datos.get("firmante"), 120)
+    firma = str(datos.get("firma") or "")
+    modo = limpio(datos.get("modo_presupuesto"), 12)
+    importe = limpio(datos.get("importe_presupuesto"), 30).replace(",", ".")
+    aceptado = datos.get("aceptacion_presupuesto") is True
+    informado = datos.get("informacion_entregada") is True
+    if not firmante or not informado or not firma.startswith("data:image/png;base64,"):
+        return jsonify({"error": "Indica firmante, confirma recepción de información y dibuja la firma."}), 400
+    if modo not in TIPOS_PRESUPUESTO:
+        return jsonify({"error": "Indica si el presupuesto está pendiente o es de precio cerrado."}), 400
+    if modo == "cerrado":
+        try:
+            from decimal import Decimal
+            importe_decimal = Decimal(importe)
+            if not importe_decimal.is_finite() or importe_decimal <= 0 or importe_decimal.as_tuple().exponent < -2:
+                raise ValueError()
+        except (ValueError, ArithmeticError, Exception) as ex:
+            if isinstance(ex, (ValueError, ArithmeticError)) or ex.__class__.__name__ == "InvalidOperation":
+                return jsonify({"error": "Introduce un importe válido con hasta dos decimales."}), 400
+            raise
+        if not aceptado:
+            return jsonify({"error": "El presupuesto cerrado necesita una aceptación expresa separada."}), 400
+    else:
+        if aceptado or importe:
+            return jsonify({"error": "Sin presupuesto cerrado no debe registrarse aceptación de un precio."}), 400
+    try:
+        bruto = base64.b64decode(firma.split(",", 1)[1], validate=True)
+    except (ValueError, base64.binascii.Error):
+        return jsonify({"error": "Firma PNG no válida."}), 400
+    if not (80 <= len(bruto) <= 200000 and bruto[:8] == b"\\x89PNG\\r\\n\\x1a\\n"):
+        return jsonify({"error": "La firma debe ser una imagen PNG válida y pequeña."}), 400
+    ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with conexion() as db:
+        db.execute("BEGIN IMMEDIATE")
+        orden = db.execute("SELECT * FROM ordenes WHERE id=?", (orden_id,)).fetchone()
+        if orden is None:
+            return jsonify({"error": "Orden no encontrada."}), 404
+        if db.execute("SELECT 1 FROM recepciones_firmadas WHERE orden_id=?", (orden_id,)).fetchone():
+            return jsonify({"error": "Esta recepción ya está firmada. No se puede sobrescribir."}), 409
+        objeto = db.execute("SELECT * FROM objetos WHERE id=?", (orden["objeto_id"],)).fetchone() if orden["objeto_id"] else None
+        cliente = db.execute("SELECT * FROM clientes WHERE id=?", (orden["cliente_id"],)).fetchone()
+        instantanea = {
+            "numero": orden["numero"], "fecha": orden["fecha"],
+            "cliente": dict(cliente) if cliente else {"nombre": orden["cliente_nombre"]},
+            "tipo": orden["tipo"], "referencia": orden["referencia"],
+            "descripcion": orden["descripcion"],
+            "objeto": dict(objeto) if objeto else None,
+            "firmante": firmante, "firmado_en": ahora,
+            "modo_presupuesto": modo, "importe_presupuesto": importe if modo == "cerrado" else "",
+            "aceptacion_presupuesto": aceptado, "informacion_entregada": informado,
+            "texto_version": TEXTO_LEGAL_VERSION,
+        }
+        canon = json.dumps(instantanea, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        huella = sha256((canon + firma).encode("utf-8")).hexdigest()
+        db.execute("""INSERT INTO recepciones_firmadas(
+            orden_id, fecha, firmante, informacion_entregada, modo_presupuesto,
+            importe_presupuesto, aceptacion_presupuesto, texto_version,
+            instantanea_json, firma_png_base64, huella_sha256
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?)""",
+            (orden_id, ahora, firmante, 1, modo, importe if modo == "cerrado" else "",
+             int(aceptado), TEXTO_LEGAL_VERSION, canon, firma, huella))
+        db.execute("INSERT INTO historial_ordenes(orden_id,fecha,accion,detalle) VALUES(?,?,?,?)",
+                   (orden_id, ahora, "Recepción firmada (demo)",
+                    "Presupuesto cerrado aceptado" if modo == "cerrado" else "Presupuesto pendiente; sin autorización de reparación"))
+    return jsonify({"firmado": True, "fecha": ahora, "huella_sha256": huella}), 201
+
+
+@app.get("/api/ordenes/<int:orden_id>/resguardo")
+def resguardo_demo(orden_id):
+    with conexion() as db:
+        f = db.execute("SELECT instantanea_json,firma_png_base64,huella_sha256 "
+                       "FROM recepciones_firmadas WHERE orden_id=?", (orden_id,)).fetchone()
+    if not f:
+        return jsonify({"error": "La orden todavía no tiene una recepción firmada."}), 404
+    datos = json.loads(f["instantanea_json"])
+    html = """<!doctype html><html lang="es"><meta charset="utf-8">
+    <title>Resguardo de demostración</title>
+    <style>body{font:15px Arial;max-width:760px;margin:40px auto;line-height:1.55}
+    h1{color:#344900}section{border-bottom:1px solid #ccc;padding:12px 0}
+    img{max-width:320px;max-height:140px;border:1px solid #ddd}
+    .aviso{color:#a22;border:2px solid #a22;padding:12px}
+    @media print{.noprint{display:none}}</style>
+    <p class="aviso"><b>PROTOTIPO — NO VÁLIDO COMO RESGUARDO OFICIAL</b><br>
+    Faltan condiciones y datos obligatorios del taller pendientes de validación.</p>
+    <h1>ElectroGrau · Recepción de prueba</h1>
+    <section><b>Orden:</b> {{ d.numero }}<br><b>Entrada:</b> {{ d.fecha }}<br>
+    <b>Cliente:</b> {{ d.cliente.nombre }}<br>
+    <b>Elemento:</b> {{ d.referencia }}<br>
+    <b>Avería declarada:</b> {{ d.descripcion }}</section>
+    <section><b>Presupuesto:</b> {% if d.modo_presupuesto == 'cerrado' %}
+    Precio cerrado de {{ d.importe_presupuesto }} € (IVA incluido, según demo),
+    aceptación registrada: {{ 'Sí' if d.aceptacion_presupuesto else 'No' }}
+    {% else %}Pendiente de elaborar. La recepción no autoriza la reparación.{% endif %}</section>
+    <section><b>Firmante:</b> {{ d.firmante }} · {{ d.firmado_en }}<br>
+    <img alt="Firma manuscrita de demostración" src="{{ firma }}"><br>
+    <small>Huella técnica SHA-256: {{ huella }}</small></section>
+    <p>Texto informativo legal provisional, sin validez de documentación definitiva.</p>
+    <button class="noprint" onclick="window.print()">Imprimir / Guardar como PDF</button>
+    </html>"""
+    return render_template_string(html, d=datos, firma=f["firma_png_base64"], huella=f["huella_sha256"])
+
+
+@app.post("/api/ordenes/<int:orden_id>/intervenciones")
+def crear_intervencion(orden_id):
+    datos = request.get_json(silent=True) or {}
+    concepto = limpio(datos.get("concepto"), 140)
+    detalle = limpio(datos.get("detalle"), 2500)
+    categoria = limpio(datos.get("categoria"), 80)
+    try:
+        minutos = int(datos.get("minutos", 0))
+    except (TypeError, ValueError):
+        return jsonify({"error": "Indica minutos enteros."}), 400
+    if not concepto or minutos < 0 or minutos > 1440:
+        return jsonify({"error": "Indica operación y tiempo entre 0 y 1440 minutos."}), 400
+    with conexion() as db:
+        if not db.execute("SELECT id FROM ordenes WHERE id=?", (orden_id,)).fetchone():
+            return jsonify({"error": "Orden no encontrada."}), 404
+        cur = db.execute("INSERT INTO intervenciones(orden_id,fecha,concepto,detalle,minutos,categoria) "
+                         "VALUES (?,?,?,?,?,?)",
+                         (orden_id, datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                          concepto, detalle, minutos, categoria))
+        fila = db.execute("SELECT * FROM intervenciones WHERE id=?", (cur.lastrowid,)).fetchone()
+    return jsonify(dict(fila)), 201
+
+
+@app.get("/api/intervenciones/buscar")
+def buscar_experiencia():
+    termino = normalizar(request.args.get("q", "")[:90])
+    if not termino:
+        return jsonify([])
+    with conexion() as db:
+        filas = db.execute("""SELECT i.*, o.numero, o.referencia, o.tipo, o.cliente_nombre
+                           FROM intervenciones i JOIN ordenes o ON o.id=i.orden_id
+                           ORDER BY i.id DESC LIMIT 2000""").fetchall()
+    filtradas = [dict(x) for x in filas if termino in normalizar(
+        " ".join(str(x[k] or "") for k in (
+            "concepto", "detalle", "categoria", "referencia", "tipo", "cliente_nombre")))]
+    return jsonify(filtradas[:40])
+
+
+@app.post("/api/ordenes/<int:orden_id>/adjuntos")
+def subir_adjunto(orden_id):
+    f = request.files.get("archivo")
+    if not f or not f.filename:
+        return jsonify({"error": "Selecciona un archivo."}), 400
+    nombre = Path(f.filename.replace("\\\\", "/")).name[:120]
+    extension = Path(nombre).suffix.lower()
+    permitidas = {".png": b"\\x89PNG\\r\\n\\x1a\\n", ".jpg": b"\\xff\\xd8\\xff",
+                  ".jpeg": b"\\xff\\xd8\\xff", ".webp": b"RIFF", ".pdf": b"%PDF-"}
+    if extension not in permitidas:
+        return jsonify({"error": "Solo imágenes PNG/JPG/WebP y PDF (máximo 8 MB)."}), 400
+    contenido = f.read(8 * 1024 * 1024 + 1)
+    if not contenido or len(contenido) > 8 * 1024 * 1024 or not contenido.startswith(permitidas[extension]):
+        return jsonify({"error": "Archivo vacío, demasiado grande o formato no válido."}), 400
+    with conexion() as db:
+        if not db.execute("SELECT id FROM ordenes WHERE id=?", (orden_id,)).fetchone():
+            return jsonify({"error": "Orden no encontrada."}), 404
+        ruta = Path(app.config["DATABASE"]).parent / "adjuntos_demo"
+        ruta.mkdir(parents=True, exist_ok=True)
+        archivo = uuid4().hex + extension
+        destino = ruta / archivo
+        destino.write_bytes(contenido)
+        try:
+            cur = db.execute("INSERT INTO adjuntos(orden_id,fecha,nombre,archivo,tamano) VALUES(?,?,?,?,?)",
+                (orden_id, datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                 nombre, archivo, len(contenido)))
+        except Exception:
+            destino.unlink(missing_ok=True)
+            raise
+        item = db.execute("SELECT * FROM adjuntos WHERE id=?", (cur.lastrowid,)).fetchone()
+    return jsonify(dict(item)), 201
+
+
+@app.get("/api/ordenes/<int:orden_id>/adjuntos/<int:adjunto_id>")
+def descargar_adjunto(orden_id, adjunto_id):
+    with conexion() as db:
+        fila = db.execute("SELECT * FROM adjuntos WHERE orden_id=? AND id=?",
+                          (orden_id, adjunto_id)).fetchone()
+    if not fila:
+        abort(404)
+    ruta = Path(app.config["DATABASE"]).parent / "adjuntos_demo"
+    return send_from_directory(ruta, fila["archivo"], as_attachment=True,
+                               download_name=fila["nombre"])
+
+
+@app.post("/api/ordenes/<int:orden_id>/entrega")
+def registrar_entrega(orden_id):
+    datos = request.get_json(silent=True) or {}
+    receptor = limpio(datos.get("receptor"), 120)
+    notas = limpio(datos.get("observaciones"), 700)
+    if not receptor:
+        return jsonify({"error": "Indica quién recoge el vehículo o módulo."}), 400
+    ahora = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    with conexion() as db:
+        db.execute("BEGIN IMMEDIATE")
+        orden = db.execute("SELECT estado FROM ordenes WHERE id=?", (orden_id,)).fetchone()
+        if not orden:
+            return jsonify({"error": "Orden no encontrada."}), 404
+        if orden["estado"] not in ("Finalizado", "Archivado"):
+            return jsonify({"error": "Finaliza antes el trabajo técnico para registrar su entrega."}), 400
+        if db.execute("SELECT 1 FROM entregas WHERE orden_id=?", (orden_id,)).fetchone():
+            return jsonify({"error": "Esta entrega ya está registrada."}), 409
+        db.execute("INSERT INTO entregas VALUES (?,?,?,?)", (orden_id, ahora, receptor, notas))
+        db.execute("INSERT INTO historial_ordenes(orden_id,fecha,accion,detalle) VALUES(?,?,?,?)",
+                   (orden_id, ahora, "Entrega registrada", "Recoge: " + receptor))
+    return jsonify({"entregado": True, "fecha": ahora, "receptor": receptor}), 201
 
 
 @app.get("/api/agenda")
