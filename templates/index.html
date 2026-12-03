@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#061012">
   <title>ElectroGrau · Recepción</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=91">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=10">
 </head>
 <body>
   <header class="cabecera">
@@ -40,12 +40,13 @@
           <span class="contenido-boton"><span class="textos"><strong>CLIENTES</strong><span class="detalle-boton">Gestión y búsqueda</span></span></span>
         </button>
       </div>
-      <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción V0.9 · SQLite local de prueba · No introducir datos reales</p>
+      <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción V0.10 · SQLite local de prueba · No introducir datos reales</p>
     </section>
 
     <section id="formulario" class="panel oculto">
       <div class="fila-titulo"><div><p class="sobretitulo">NUEVA ORDEN DE TRABAJO</p><h2 id="titulo-form">Nueva orden</h2></div><button id="cerrar" class="boton-texto" type="button">← Volver al inicio</button></div>
-      <p class="secundario">Busca un cliente existente o registra uno ficticio. Ahora las pruebas se conservan al reiniciar.</p>
+      <div id="busqueda-cliente-panel">
+      <p class="secundario">Busca un cliente existente o registra uno ficticio.</p>
       <label for="busqueda">Buscar cliente por nombre, NIF, teléfono, email, contacto o matrícula</label>
       <input id="busqueda" placeholder="Escribe para buscar..." autocomplete="off">
       <div class="filtros-cliente" role="group" aria-label="Tipo de cliente"><button type="button" class="filtro-cliente activo" data-tipo="todos">Todos</button><button type="button" class="filtro-cliente" data-tipo="particular">Particular</button><button type="button" class="filtro-cliente" data-tipo="taller">Taller</button><button type="button" class="filtro-cliente" data-tipo="empresa">Empresa</button></div><div id="resultados" class="resultados"></div>
@@ -67,12 +68,24 @@
       <button id="guardar-cliente" class="boton-secundario" type="button">Guardar cliente de prueba</button>
       <button id="cancelar-alta-cliente" class="boton-texto" type="button">Cancelar alta</button>
       </div>
+      </div>
       <div id="cliente-seleccionado-panel" class="seleccionado oculto"><span id="cliente-seleccionado">Todavía no hay cliente seleccionado</span> <button id="cambiar-cliente" class="boton-texto" type="button">Cambiar cliente</button></div>
       <div id="datos-recepcion-panel" class="oculto">
       <div class="form-separador">VEHÍCULO O MÓDULO ASOCIADO</div>
       <p class="secundario">Selecciona un elemento de este cliente o registra uno nuevo. Si prefieres una orden rápida sin ficha técnica, deja ambas opciones vacías.</p>
-      <label for="objeto-existente">Elemento ya registrado</label>
-      <select id="objeto-existente"><option value="">Nuevo elemento / sin seleccionar</option></select>
+      <div class="objetos-buscador">
+        <div class="fila-titulo objetos-cabecera"><label for="filtro-objetos">Vehículo o módulo ya registrado</label><span id="objetos-contador" class="contador">0 registrados</span></div>
+        <div id="objeto-elegido-panel" class="objeto-elegido oculto">
+          <div><small>ELEMENTO SELECCIONADO</small><strong id="objeto-elegido-nombre"></strong></div>
+          <button type="button" id="objeto-cambiar" class="boton-texto">Cambiar elemento</button>
+        </div>
+        <div id="objeto-selector-panel">
+          <input id="filtro-objetos" placeholder="Buscar marca, matrícula, VIN, referencia OEM o serie..." autocomplete="off">
+          <div id="objetos-lista" class="objetos-lista" role="group" aria-label="Elementos registrados de este cliente"></div>
+          <p id="objetos-ayuda" class="secundario">Selecciona un elemento o registra uno nuevo.</p>
+        </div>
+        <select id="objeto-existente" class="oculto" aria-label="Elemento seleccionado"><option value="">Sin elemento seleccionado</option></select>
+      </div>
       <div id="objeto-nuevo-panel">
         <label class="marca-check"><input type="checkbox" id="objeto-nuevo-check"> Registrar un nuevo vehículo o módulo con esta orden</label>
         <div id="objeto-nuevo-campos" class="cuadricula oculto">
@@ -160,7 +173,7 @@
         </div>
         <div class="ficha-historial">
           <div class="fila-titulo"><h3>Historial de trabajos</h3><span id="ficha-cantidad" class="contador">0 órdenes</span></div>
-          <div id="ficha-ordenes"></div>
+          <div id="ficha-ordenes" class="historial-scroll"></div>
         </div>
       </div>
       <form id="ficha-editor" class="ficha-editor oculto">
@@ -243,6 +256,6 @@
     </section>
   </main>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=91"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=10"></script>
 </body>
 </html>
