@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#061012">
   <title>ElectroGrau · Recepción</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=11">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=12">
 </head>
 <body>
   <header class="cabecera">
@@ -40,7 +40,7 @@
           <span class="contenido-boton"><span class="textos"><strong>CLIENTES</strong><span class="detalle-boton">Gestión y búsqueda</span></span></span>
         </button>
       </div>
-      <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción V0.10 · SQLite local de prueba · No introducir datos reales</p>
+      <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción V0.12 · SQLite local de prueba · No introducir datos reales</p>
     </section>
 
     <section id="formulario" class="panel oculto">
@@ -128,6 +128,56 @@
       </div>
     </section>
 
+    <section id="recepcion-firma" class="panel oculto">
+      <div class="fila-titulo"><div><p class="sobretitulo">ATENCIÓN AL CLIENTE · PROTOTIPO</p>
+        <h2>Confirmación de recepción</h2><p id="rf-numero" class="secundario"></p></div>
+        <button id="rf-salir" type="button" class="boton-texto">← Volver a gestión</button></div>
+      <div class="aviso-funcion">DEMOSTRACIÓN CON DATOS FICTICIOS. Firma y textos legales provisionales. Este documento NO sustituye un resguardo de depósito ni una autorización de reparación válida.</div>
+      <div class="recepcion-publica">
+        <h3>Datos que se muestran al cliente</h3>
+        <p id="rf-cliente"></p><p id="rf-elemento"></p>
+        <p class="secundario">Avería o servicio solicitado</p>
+        <div id="rf-descripcion" class="recepcion-descripcion"></div>
+        <label for="rf-firmante">Nombre de quien entrega o representa al cliente *</label>
+        <input id="rf-firmante" maxlength="120" placeholder="Nombre ficticio para la prueba">
+        <h3>Presupuesto y autorización</h3>
+        <label for="rf-presupuesto">Situación del presupuesto</label>
+        <select id="rf-presupuesto">
+          <option value="pendiente">Pendiente: se elaborará y solicitará autorización posterior</option>
+          <option value="cerrado">Precio cerrado: el cliente puede aprobarlo ahora</option>
+        </select>
+        <div id="rf-precio-panel" class="oculto">
+          <label for="rf-precio">Importe total del presupuesto (€; IVA incluido, solo demo)</label>
+          <input id="rf-precio" type="number" min="0.01" step="0.01" placeholder="Ej.: 120.00">
+          <label class="marca-check"><input id="rf-acepta-presupuesto" type="checkbox">
+            Acepto expresamente el servicio descrito y el presupuesto de precio cerrado mostrado.</label>
+        </div>
+        <p id="rf-presupuesto-aviso" class="secundario">La firma de recepción no supone aceptación de un presupuesto aún desconocido ni autorización para reparar.</p>
+        <h3>Protección de datos — información de prueba</h3>
+        <div class="legal-resumen"><strong>Información básica (BORRADOR)</strong>
+          <p>Responsable previsto: ElectroGrau. Finalidad: tramitar la solicitud, elaborar presupuesto, reparar si se autoriza y gestionar documentación del servicio. Base jurídica prevista: medidas precontractuales y ejecución del contrato; otras bases se revisarán con la asesoría. Destinatarios, plazos y derechos: pendientes de completar antes de operar.</p>
+          <details><summary>Leer información ampliada (borrador)</summary>
+            <p>Antes de usar clientes reales debe incorporarse identidad fiscal y contacto del responsable, bases jurídicas concretas, destinatarios y encargados, plazo de conservación, derechos, contacto para ejercerlos y, cuando proceda, transferencias internacionales. Esta versión no está aprobada para tratar información real.</p>
+            <p>La recepción y el presupuesto se aceptan separadamente. No se solicita consentimiento genérico para gestionar el contrato.</p>
+          </details>
+        </div>
+        <label class="marca-check"><input id="rf-informado" type="checkbox">
+          Confirmo que se me ha facilitado la información sobre protección de datos (texto provisional de demostración).</label>
+        <h3>Firma manuscrita en pantalla</h3>
+        <canvas id="rf-canvas" width="640" height="170" aria-label="Zona de firma"></canvas>
+        <div class="acciones-orden">
+          <button type="button" id="rf-limpiar" class="boton-secundario">Borrar firma</button>
+          <button type="button" id="rf-guardar" class="boton-principal">Guardar recepción firmada (demo)</button>
+        </div>
+        <p id="rf-mensaje" role="status" class="mensaje"></p>
+        <div id="rf-resultado" class="oculto">
+          <p class="mensaje exito">Recepción de prueba cerrada. Se ha conservado una instantánea del documento.</p>
+          <a id="rf-resguardo" class="boton-secundario" target="_blank" rel="noopener">Ver resguardo / imprimir como PDF</a>
+          <button id="rf-trabajar" type="button" class="boton-principal">Abrir seguimiento interno</button>
+        </div>
+      </div>
+    </section>
+
     <section id="estado" class="panel oculto">
       <div class="fila-titulo"><div><p class="sobretitulo">CONTROL INTERNO · DEMOSTRACIÓN</p><h2>Estado de trabajos</h2></div><button class="boton-texto volver" type="button">← Volver al inicio</button></div>
       <p class="secundario">Vista de trabajo interna. Los indicadores aún no reflejan facturas ni cobros reales.</p>
@@ -207,6 +257,18 @@
         <p><span>Tipo de trabajo</span><strong id="orden-tipo"></strong></p>
         <p><span>Estado actual</span><strong id="orden-estado-actual"></strong></p>
       </div>
+      <nav class="tabs-trabajo" aria-label="Apartados de la orden">
+        <button type="button" class="tab-trabajo activo" data-tab="entrada">Recepción</button>
+        <button type="button" class="tab-trabajo" data-tab="diario">Seguimiento</button>
+        <button type="button" class="tab-trabajo" data-tab="archivos">Archivos</button>
+        <button type="button" class="tab-trabajo" data-tab="cierre">Cierre</button>
+      </nav>
+      <div id="tab-entrada" class="panel-tab-trabajo">
+        <p id="orden-firma-estado" class="secundario"></p>
+        <div class="acciones-orden">
+          <button type="button" id="orden-firmar" class="boton-secundario">Presentar recepción para firma</button>
+          <a id="orden-resguardo" class="boton-secundario oculto" target="_blank" rel="noopener">Ver resguardo de prueba</a>
+        </div>
       <form id="orden-editor">
         <div class="cuadricula">
           <div><label for="orden-referencia">Matrícula / Referencia</label><input id="orden-referencia" maxlength="70"></div>
@@ -230,8 +292,57 @@
         <p id="orden-mensaje" role="status" aria-live="polite" class="mensaje"></p>
       </form>
       <div class="orden-trazabilidad">
-        <h3>Historial de seguimiento</h3>
+        <h3>Historial de cambios administrativos</h3>
         <div id="orden-trazabilidad-lista"></div>
+      </div>
+      </div>
+      <div id="tab-diario" class="panel-tab-trabajo oculto">
+        <div class="fila-titulo"><h3>Diario técnico privado</h3>
+          <strong id="intervenciones-total">0 min acumulados</strong></div>
+        <p class="secundario">Una entrada por intervención. Guarda operación, mediciones, tiempo y resultado. No aparece en el documento que firma el cliente.</p>
+        <form id="intervencion-form" class="cuadricula">
+          <div><label for="it-concepto">Operación realizada *</label><input id="it-concepto" maxlength="140" required placeholder="Ej.: Comprobar línea CAN"></div>
+          <div><label for="it-categoria">Categoría / etiqueta</label><input id="it-categoria" maxlength="80" placeholder="Ej.: Diagnosis, desmontaje, airbag"></div>
+          <div><label for="it-minutos">Tiempo dedicado (minutos)</label><input id="it-minutos" type="number" min="0" max="1440" step="1" value="0"></div>
+          <div class="cronometro">
+            <label>Control rápido de tiempo (solo navegador)</label>
+            <strong id="it-crono">00:00</strong>
+            <button type="button" id="it-iniciar" class="boton-secundario">Iniciar / reanudar</button>
+            <button type="button" id="it-pausar" class="boton-secundario">Pausar y pasar minutos</button>
+          </div>
+          <div class="campo-ancho"><label for="it-detalle">Notas, medidas, herramientas y resultado</label>
+            <textarea id="it-detalle" rows="4" maxlength="2500" placeholder="Ej.: Resistencia CAN: 60 Ω; alimentación 12,3 V..."></textarea></div>
+          <div><button type="submit" class="boton-principal">Añadir intervención</button></div>
+        </form>
+        <p id="it-mensaje" class="mensaje" role="status"></p>
+        <div id="intervenciones-lista" class="intervenciones-lista"></div>
+        <div class="buscador-experiencia">
+          <h3>Buscar experiencia anterior</h3>
+          <input id="experiencia-buscar" placeholder="Fiat, airbag, Bosch, CAN, desmontaje...">
+          <div id="experiencia-resultados" class="intervenciones-lista"></div>
+        </div>
+      </div>
+      <div id="tab-archivos" class="panel-tab-trabajo oculto">
+        <h3>Fotografías y documentos de la intervención</h3>
+        <p class="secundario">Prueba local: PNG, JPG, WebP o PDF, máximo 8 MB cada uno. Podrás hacer fotos con el iPad cuando configuremos un acceso HTTPS seguro.</p>
+        <form id="archivo-form">
+          <input type="file" id="archivo-subir" accept="image/png,image/jpeg,image/webp,application/pdf" capture="environment">
+          <button type="submit" class="boton-principal">Adjuntar archivo</button>
+        </form>
+        <p id="archivo-mensaje" class="mensaje" role="status"></p>
+        <div id="archivos-lista" class="intervenciones-lista"></div>
+      </div>
+      <div id="tab-cierre" class="panel-tab-trabajo oculto">
+        <h3>Entrega del vehículo o módulo</h3>
+        <p class="secundario">Primero marca el trabajo como Finalizado en la pestaña Recepción. Entrega y facturación son cosas distintas; el control económico completo llegará más adelante.</p>
+        <div id="entrega-estado"></div>
+        <form id="entrega-form" class="cuadricula">
+          <div><label for="entrega-receptor">Persona que recoge *</label><input id="entrega-receptor" maxlength="120" required></div>
+          <div class="campo-ancho"><label for="entrega-notas">Observaciones de entrega</label><textarea id="entrega-notas" maxlength="700" rows="3"></textarea></div>
+          <div><button type="submit" class="boton-principal">Registrar entrega</button></div>
+        </form>
+        <p id="entrega-mensaje" class="mensaje" role="status"></p>
+        <h3>Situación económica</h3><p class="secundario">Pendiente de integrar: presupuesto posterior, facturado y cobrado. No se deduce automáticamente del estado técnico.</p>
       </div>
     </section>
 
@@ -256,6 +367,6 @@
     </section>
   </main>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=11"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=12"></script>
 </body>
 </html>
