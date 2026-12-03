@@ -200,3 +200,12 @@
   .gran-boton.trabajos .contenido-boton small{font-size:clamp(15px,4.2vw,20px)}
   .gran-boton .detalle-boton{font-size:11px}
 }
+
+/* V0.6 · Formularios internos compactos y cómodos para iPad */
+.filtros-cliente{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.filtro-cliente{border:1px solid #526c63;color:#e5efeb;background:#223431;padding:8px 14px;border-radius:20px;min-height:39px;font-size:13px;font-weight:700}
+.filtro-cliente.activo{border-color:var(--lima);background:#d7ff00;color:#142017}
+.filtro-cliente:hover{border-color:#d7ff00}
+.cuadricula .campo-ancho{grid-column:1 / -1}
+.resultados .resultado{min-height:44px}
+@media(max-width:720px){.filtro-cliente{flex:1;min-width:80px;text-align:center}.cuadricula .campo-ancho{grid-column:auto}.panel{margin-top:0}}
