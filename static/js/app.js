@@ -362,6 +362,7 @@ function vista(v) {
     facturar: "Pendientes de facturar", cobrar: "Pendientes de cobro"
   };
   el("titulo-consultas").textContent = titulos[v];
+  el("volver-estado-trabajos").classList.toggle("oculto",v==="clientes");
   el("info-consultas").textContent = v === "clientes" ? "Clientes ficticios guardados en la base de datos local." :
     v === "curso" ? "Órdenes recibidas o en proceso. Pulsa cualquier trabajo para abrirlo y actualizarlo." :
     v === "historial" ? "Historial completo, incluidos trabajos finalizados y archivados. Pulsa para consultar o corregir una orden." :
@@ -372,6 +373,10 @@ function vista(v) {
   cargarConsulta();
 }
 document.querySelectorAll("[data-vista]").forEach(b => b.addEventListener("click", () => vista(b.dataset.vista)));
+el("volver-estado-trabajos").addEventListener("click", async () => {
+  mostrar("estado");
+  await actualizar();
+});
 el("filtro-consultas").addEventListener("input", cargarConsulta);
 async function cargarConsulta() {
   const lista = el("lista-consultas");
