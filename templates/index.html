@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#061012">
   <title>ElectroGrau · Recepción</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=5">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=6">
 </head>
 <body>
   <header class="cabecera">
@@ -40,21 +40,27 @@
           <span class="contenido-boton"><span class="textos"><strong>CLIENTES</strong><span class="detalle-boton">Gestión y búsqueda</span></span></span>
         </button>
       </div>
-      <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción V0.5 · Demostración local · No introducir datos reales</p>
+      <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción V0.6 · SQLite local de prueba · No introducir datos reales</p>
     </section>
 
     <section id="formulario" class="panel oculto">
       <div class="fila-titulo"><div><p class="sobretitulo">NUEVA ORDEN DE TRABAJO</p><h2 id="titulo-form">Nueva orden</h2></div><button id="cerrar" class="boton-texto" type="button">← Volver al inicio</button></div>
-      <p class="secundario">Selecciona un cliente existente o crea uno ficticio. Esta versión no guarda los datos al reiniciar.</p>
-      <label for="busqueda">Buscar cliente por nombre, NIF o teléfono</label>
+      <p class="secundario">Busca un cliente existente o registra uno ficticio. Ahora las pruebas se conservan al reiniciar.</p>
+      <label for="busqueda">Buscar cliente por nombre, NIF, teléfono, email, contacto o matrícula</label>
       <input id="busqueda" placeholder="Escribe para buscar..." autocomplete="off">
-      <div id="resultados" class="resultados"></div>
-      <div class="form-separador">CLIENTE NUEVO · SOLO DEMOSTRACIÓN</div>
+      <div class="filtros-cliente" role="group" aria-label="Tipo de cliente"><button type="button" class="filtro-cliente activo" data-tipo="todos">Todos</button><button type="button" class="filtro-cliente" data-tipo="particular">Particular</button><button type="button" class="filtro-cliente" data-tipo="taller">Taller</button><button type="button" class="filtro-cliente" data-tipo="empresa">Empresa</button></div><div id="resultados" class="resultados"></div>
+      <div class="form-separador">CLIENTE NUEVO · DATOS FICTICIOS</div>
       <div class="cuadricula">
         <div><label for="cliente-nombre">Nombre o razón social *</label><input id="cliente-nombre" maxlength="120" placeholder="Ej.: Taller Ejemplo"></div>
         <div><label for="cliente-telefono">Teléfono</label><input id="cliente-telefono" maxlength="30" placeholder="600 000 000"></div>
         <div><label for="cliente-nif">NIF (solo ficticio)</label><input id="cliente-nif" maxlength="20" placeholder="Dejar vacío"></div>
         <div><label for="cliente-tipo">Tipo de cliente</label><select id="cliente-tipo"><option value="particular">Particular</option><option value="taller">Taller</option><option value="empresa">Empresa</option></select></div>
+        <div><label for="cliente-email">Email</label><input id="cliente-email" type="email" maxlength="150" placeholder="prueba@example.com"></div>
+        <div><label for="cliente-contacto">Persona de contacto (opcional)</label><input id="cliente-contacto" maxlength="100" placeholder="Ej.: Responsable de taller"></div>
+        <div class="campo-ancho"><label for="cliente-domicilio">Domicilio fiscal</label><input id="cliente-domicilio" maxlength="200" placeholder="Calle, número, piso y puerta"></div>
+        <div><label for="cliente-cp">Código postal</label><input id="cliente-cp" maxlength="12" placeholder="00000"></div>
+        <div><label for="cliente-localidad">Localidad</label><input id="cliente-localidad" maxlength="100" placeholder="Localidad ficticia"></div>
+        <div><label for="cliente-provincia">Provincia</label><input id="cliente-provincia" maxlength="100" placeholder="Provincia"></div>
       </div>
       <button id="guardar-cliente" class="boton-secundario" type="button">+ Crear cliente de prueba</button>
       <p id="cliente-seleccionado" class="seleccionado">Todavía no hay cliente seleccionado</p>
@@ -63,7 +69,7 @@
         <div><label id="etiqueta-referencia" for="referencia">Matrícula</label><input id="referencia" maxlength="70" placeholder="Ej.: 1234-ABC"></div>
         <div><label for="descripcion">Descripción de la avería *</label><textarea id="descripcion" rows="3" maxlength="500" placeholder="Describe el trabajo solicitado"></textarea></div>
       </div>
-      <button id="crear-orden" class="boton-principal" type="button">Guardar orden de demostración</button>
+      <button id="crear-orden" class="boton-principal" type="button">Guardar orden de prueba en SQLite</button>
       <p id="mensaje" class="mensaje" role="status" aria-live="polite"></p>
     </section>
 
@@ -76,7 +82,7 @@
         <button class="subestado" data-vista="facturar"><span>▧</span><strong>—</strong><small>Pendientes de facturar</small></button>
         <button class="subestado" data-vista="cobrar"><span>€</span><strong>—</strong><small>Pendientes de cobro</small></button>
       </div>
-      <h3>Últimas órdenes de esta sesión</h3>
+      <h3>Últimas órdenes registradas</h3>
       <div id="ordenes"><p class="vacio">Todavía no hay órdenes en esta sesión.</p></div>
       <button class="boton-secundario" data-vista="historial" type="button">Consultar historial de trabajos →</button>
     </section>
@@ -92,7 +98,7 @@
 
     <section id="agenda" class="panel oculto">
       <div class="fila-titulo"><div><p class="sobretitulo">ORGANIZACIÓN · DEMOSTRACIÓN</p><h2>Agenda de citas</h2></div><button class="boton-texto volver" type="button">← Volver al inicio</button></div>
-      <p class="secundario">Planifica las entradas previstas. Las citas de prueba se borran al reiniciar el servidor.</p>
+      <p class="secundario">Planifica las entradas previstas. Las citas ficticias se conservan en SQLite incluso después de reiniciar.</p>
       <div class="agenda-layout">
         <div class="agenda-edicion">
           <label for="agenda-fecha">Seleccionar día</label><input type="date" id="agenda-fecha">
@@ -111,6 +117,6 @@
     </section>
   </main>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=4"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=6"></script>
 </body>
 </html>
