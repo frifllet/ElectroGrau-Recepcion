@@ -9,6 +9,9 @@ let revisionObjetos = 0;
 let guardandoOrden = false;
 let ultimoClienteConfirmado = null;
 let ultimoTipoConfirmado = null;
+let ordenActualId = null;
+let origenOrden = null;
+let guardandoCambiosOrden = false;
 const el = (id) => document.getElementById(id);
 const mensaje = (valor, error = false) => {
   el("mensaje").textContent = valor;
@@ -28,7 +31,7 @@ async function solicitar(ruta, opciones) {
 }
 
 function mostrar(id) {
-  for (const destino of ["inicio-panel", "formulario", "consultas", "estado", "agenda", "ficha-cliente", "orden-confirmada"]) {
+  for (const destino of ["inicio-panel", "formulario", "consultas", "estado", "agenda", "ficha-cliente", "orden-confirmada", "ficha-orden"]) {
     el(destino).classList.toggle("oculto", destino !== id);
   }
   window.scrollTo({top: 0, behavior: "smooth"});
@@ -253,14 +256,23 @@ el("confirmacion-ficha").addEventListener("click",()=>{
 function tarjetaOrden(o) {
   const bloque = document.createElement("article");
   bloque.className = "orden";
-  bloque.append(texto("strong", o.numero + " · " + o.cliente));
+  const boton = texto("button", o.numero + " · " + o.cliente + "  ↗", "orden-abrir");
+  boton.type = "button";
+  boton.setAttribute("aria-label", "Abrir orden " + o.numero);
+  boton.addEventListener("click", () => abrirOrden(o.id));
+  bloque.append(boton);
   bloque.append(texto("p", o.tipo + (o.referencia ? " · " + o.referencia : "") + " — " + o.descripcion));
-  bloque.append(texto("div", o.fecha + " · " + o.estado, "detalle"));
+  const linea = document.createElement("div");
+  linea.className = "orden-detalle-estado";
+  linea.append(texto("span", o.fecha, "detalle"));
+  const estado=texto("span",o.estado,"estado-orden estado-"+(o.estado||"Recibido").toLowerCase().replace(/ /g,"-"));
+  linea.append(estado);
+  bloque.append(linea);
   return bloque;
 }
 async function actualizar() {
   const datos = await solicitar("/api/resumen");
-  el("trabajos-curso").textContent = datos.ordenes;
+  el("trabajos-curso").textContent = datos.ordenes_en_curso;
   const lista = el("ordenes");
   lista.replaceChildren();
   if (!datos.ordenes_recientes.length) {
@@ -279,7 +291,8 @@ function vista(v) {
   };
   el("titulo-consultas").textContent = titulos[v];
   el("info-consultas").textContent = v === "clientes" ? "Clientes ficticios guardados en la base de datos local." :
-    ["historial", "curso"].includes(v) ? "Consulta y busca las órdenes ficticias conservadas en SQLite." :
+    v === "curso" ? "Órdenes recibidas o en proceso. Pulsa cualquier trabajo para abrirlo y actualizarlo." :
+    v === "historial" ? "Historial completo, incluidos trabajos finalizados y archivados. Pulsa para consultar o corregir una orden." :
     "Este apartado se activará cuando incorporemos estados, facturación y cobros.";
   el("filtro-consultas").classList.toggle("oculto", !["clientes", "historial", "curso"].includes(v));
   document.querySelector('label[for="filtro-consultas"]').classList.toggle("oculto", !["clientes", "historial", "curso"].includes(v));
@@ -301,7 +314,9 @@ async function cargarConsulta() {
     const datos = await solicitar(url);
     const normal = (v) => String(v ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/\\s+/g,"");
     const q = normal(el("filtro-consultas").value.trim());
-    const filtrados = datos.filter(obj => Object.values(obj).some(valor => normal(valor).includes(q)));
+    const filtrados = datos.filter(obj =>
+      (vistaConsulta !== "curso" || ["Recibido", "En proceso"].includes(obj.estado)) &&
+      Object.values(obj).some(valor => normal(valor).includes(q)));
     if (!filtrados.length) {
       lista.append(texto("p", "No hay resultados para esta búsqueda.", "vacio"));
       return;
@@ -325,6 +340,105 @@ async function cargarConsulta() {
   }
 }
 
+
+function marcarOrigenOrden() {
+  for(const id of ["ficha-cliente","consultas","estado","orden-confirmada"]){
+    if(!el(id).classList.contains("oculto")) return id;
+  }
+  return "consultas";
+}
+function mostrarDetalleOrden(datos) {
+  const o=datos.orden;
+  ordenActualId=o.id;
+  el("orden-titulo").textContent="Orden "+o.numero;
+  el("orden-cliente").textContent="Cliente: "+o.cliente;
+  el("orden-fecha").textContent=o.fecha;
+  el("orden-tipo").textContent=o.tipo;
+  el("orden-estado-actual").textContent=o.estado;
+  el("orden-referencia").value=o.referencia||"";
+  el("orden-estado").value=o.estado;
+  el("orden-descripcion").value=o.descripcion||"";
+  const lista=el("orden-trazabilidad-lista");
+  lista.replaceChildren();
+  if(!datos.historial.length){
+    lista.append(texto("p","Orden anterior a la V0.9: no se registraban los cambios de estado. Desde ahora sí quedarán guardados.","vacio"));
+  }
+  datos.historial.forEach(evento=>{
+    const bloque=document.createElement("article");
+    bloque.className="evento-orden";
+    bloque.append(texto("strong",evento.accion));
+    bloque.append(texto("span",evento.fecha,"detalle"));
+    bloque.append(texto("p",evento.detalle));
+    lista.append(bloque);
+  });
+}
+async function abrirOrden(id) {
+  origenOrden=marcarOrigenOrden();
+  try{
+    const datos=await solicitar("/api/ordenes/"+encodeURIComponent(id));
+    mostrarDetalleOrden(datos);
+    el("orden-mensaje").textContent="";
+    mostrar("ficha-orden");
+  }catch(e){alert("No se pudo abrir la orden: "+e.message);}
+}
+async function recargarOrden() {
+  if(!ordenActualId)return;
+  try {
+    const datos=await solicitar("/api/ordenes/"+ordenActualId);
+    mostrarDetalleOrden(datos);
+  }catch(e){el("orden-mensaje").textContent=e.message;el("orden-mensaje").className="mensaje error";}
+}
+el("orden-descartar").addEventListener("click",()=>{
+  recargarOrden();
+  el("orden-mensaje").textContent="Cambios sin guardar descartados.";
+  el("orden-mensaje").className="mensaje";
+});
+el("orden-volver").addEventListener("click",async()=>{
+  const origen=origenOrden;
+  if(origen==="ficha-cliente" && clienteEnFicha){
+    await abrirFicha(clienteEnFicha.id);
+  } else if(origen==="estado"){
+    mostrar("estado");
+    await actualizar();
+  } else if(origen==="orden-confirmada"){
+    mostrar("orden-confirmada");
+  } else {
+    mostrar("consultas");
+    await cargarConsulta();
+  }
+});
+el("orden-editor").addEventListener("submit",async(ev)=>{
+  ev.preventDefault();
+  if(guardandoCambiosOrden || !ordenActualId)return;
+  guardandoCambiosOrden=true;
+  const boton=el("orden-guardar");
+  boton.disabled=true;boton.textContent="Guardando cambios...";
+  try{
+    const datos=await solicitar("/api/ordenes/"+ordenActualId,{
+      method:"PUT",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        referencia:el("orden-referencia").value,
+        descripcion:el("orden-descripcion").value,
+        estado:el("orden-estado").value
+      })
+    });
+    const nuevo=await solicitar("/api/ordenes/"+ordenActualId);
+    mostrarDetalleOrden(nuevo);
+    el("orden-mensaje").className="mensaje exito";
+    el("orden-mensaje").textContent=datos.cambios
+      ? "Cambios guardados. Se ha actualizado el historial de la orden."
+      : "La orden ya estaba actualizada; no había cambios.";
+    actualizar().catch(console.error);
+  }catch(e){
+    el("orden-mensaje").className="mensaje error";
+    el("orden-mensaje").textContent=e.message;
+  }finally{
+    guardandoCambiosOrden=false;
+    boton.disabled=false;
+    boton.textContent="Guardar cambios";
+  }
+});
 const camposFicha = ["nombre","tipo","nif","telefono","email","contacto","domicilio","cp","localidad","provincia"];
 function lineaFicha(contenedor,etiqueta,valor,tipo=null) {
   const fila=document.createElement("div");fila.className="fila-ficha";
