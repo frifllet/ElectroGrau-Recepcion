@@ -1,11 +1,10 @@
-"""ElectroGrau Recepción V0.7 · SQLite local de demostración.
+"""ElectroGrau Recepción V0.8 · SQLite local de demostración.
 
 ATENCIÓN: todavía NO apta para datos personales reales:
 faltan autenticación, permisos, copias de seguridad verificadas y revisión RGPD.
 """
 from datetime import datetime, date
 from pathlib import Path
-import re
 import sqlite3
 import unicodedata
 from flask import Flask, render_template, request, jsonify
@@ -66,7 +65,29 @@ def inicializar():
             concepto TEXT NOT NULL
         );
         CREATE INDEX IF NOT EXISTS idx_citas_fecha ON citas(fecha, hora);
+        CREATE TABLE IF NOT EXISTS objetos(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            cliente_id INTEGER NOT NULL REFERENCES clientes(id),
+            tipo TEXT NOT NULL CHECK(tipo IN ('vehiculo','modulo')),
+            identificador TEXT NOT NULL DEFAULT '',
+            identificador_norm TEXT NOT NULL DEFAULT '',
+            marca TEXT NOT NULL DEFAULT '',
+            modelo TEXT NOT NULL DEFAULT '',
+            vin TEXT NOT NULL DEFAULT '',
+            kilometros TEXT NOT NULL DEFAULT '',
+            clase TEXT NOT NULL DEFAULT '',
+            referencia_oem TEXT NOT NULL DEFAULT '',
+            serie TEXT NOT NULL DEFAULT '',
+            observaciones TEXT NOT NULL DEFAULT '',
+            creado TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE INDEX IF NOT EXISTS idx_objetos_cliente ON objetos(cliente_id,tipo);
+        CREATE INDEX IF NOT EXISTS idx_objetos_identificador ON objetos(identificador_norm);
+
         """)
+        columnas = {fila["name"] for fila in db.execute("PRAGMA table_info(ordenes)")}
+        if "objeto_id" not in columnas:
+            db.execute("ALTER TABLE ordenes ADD COLUMN objeto_id INTEGER REFERENCES objetos(id)")
 
 
 def limpio(valor, limite):
@@ -215,6 +236,83 @@ def modificar_cliente(cliente_id):
     return jsonify(cliente_publico(actualizado))
 
 
+
+# V0.8 · Vehículos y módulos vinculados a cada cliente.
+CAMPOS_OBJETO = {"identificador": 70, "marca": 70, "modelo": 70,
+                 "vin": 30, "kilometros": 20, "clase": 50,
+                 "referencia_oem": 90, "serie": 90, "observaciones": 500}
+
+
+def datos_objeto(datos):
+    if not isinstance(datos, dict):
+        return {k: "" for k in CAMPOS_OBJETO}
+    return {k: limpio(datos.get(k), limite) for k, limite in CAMPOS_OBJETO.items()}
+
+
+def insertar_objeto(db, cliente_id, tipo, campos):
+    if tipo not in TIPOS_ORDEN:
+        raise ValueError("Tipo de objeto no válido.")
+    if not campos["identificador"] and not campos["vin"] and not campos["serie"]:
+        raise ValueError("Indica matrícula, VIN, referencia o número de serie.")
+    if tipo == "vehiculo" and campos["identificador"]:
+        existentes = db.execute(
+            "SELECT id, identificador FROM objetos WHERE cliente_id=? AND tipo='vehiculo'",
+            (cliente_id,)).fetchall()
+        if any(normalizar(x["identificador"]) == normalizar(campos["identificador"])
+               for x in existentes):
+            raise ValueError("Este cliente ya tiene un vehículo con esa matrícula. Selecciónalo.")
+    campos = dict(campos)
+    campos["cliente_id"] = cliente_id
+    campos["tipo"] = tipo
+    campos["identificador_norm"] = normalizar(campos["identificador"])
+    campos_nombres = ", ".join(campos)
+    signos = ", ".join("?" for _ in campos)
+    cur = db.execute(f"INSERT INTO objetos({campos_nombres}) VALUES ({signos})",
+                     tuple(campos.values()))
+    return cur.lastrowid
+
+
+@app.get("/api/clientes/<int:cliente_id>/objetos")
+def objetos_cliente(cliente_id):
+    with conexion() as db:
+        cliente = db.execute("SELECT id FROM clientes WHERE id=?", (cliente_id,)).fetchone()
+        if not cliente:
+            return jsonify({"error": "Cliente no encontrado."}), 404
+        filas = db.execute("SELECT * FROM objetos WHERE cliente_id=? ORDER BY id DESC",
+                           (cliente_id,)).fetchall()
+    return jsonify([dict(x) for x in filas])
+
+
+@app.post("/api/clientes/<int:cliente_id>/objetos")
+def crear_objeto_cliente(cliente_id):
+    data = request.get_json(silent=True) or {}
+    tipo = limpio(data.get("tipo"), 12)
+    campos = datos_objeto(data)
+    if tipo not in TIPOS_ORDEN:
+        return jsonify({"error": "Tipo de objeto no válido."}), 400
+    with conexion() as db:
+        if not db.execute("SELECT id FROM clientes WHERE id=?", (cliente_id,)).fetchone():
+            return jsonify({"error": "Cliente no encontrado."}), 404
+        try:
+            oid = insertar_objeto(db, cliente_id, tipo, campos)
+        except ValueError as e:
+            return jsonify({"error": str(e)}), 400
+        fila = db.execute("SELECT * FROM objetos WHERE id=?", (oid,)).fetchone()
+    return jsonify(dict(fila)), 201
+
+
+@app.get("/api/objetos/<int:objeto_id>")
+def detalle_objeto(objeto_id):
+    with conexion() as db:
+        item = db.execute("SELECT * FROM objetos WHERE id=?", (objeto_id,)).fetchone()
+        if not item:
+            return jsonify({"error": "Vehículo o módulo no encontrado."}), 404
+        ordenes = db.execute(
+            "SELECT * FROM ordenes WHERE objeto_id=? ORDER BY id DESC",
+            (objeto_id,)).fetchall()
+    return jsonify({"objeto": dict(item), "ordenes": [orden_publica(x) for x in ordenes]})
+
+
 @app.post("/api/ordenes")
 def alta_orden():
     data = request.get_json(silent=True) or {}
@@ -227,22 +325,47 @@ def alta_orden():
     referencia = limpio(data.get("referencia"), 70)
     if tipo not in TIPOS_ORDEN or not descripcion:
         return jsonify({"error": "Indica el tipo y la descripción de la avería."}), 400
+    objeto_id = data.get("objeto_id")
+    nuevo = data.get("objeto_nuevo")
+    if objeto_id and nuevo:
+        return jsonify({"error": "Elige un objeto existente o crea uno nuevo, no ambos."}), 400
+    if objeto_id:
+        try:
+            objeto_id = int(objeto_id)
+        except (ValueError, TypeError):
+            return jsonify({"error": "Vehículo o módulo no válido."}), 400
     with conexion() as db:
         cliente = db.execute("SELECT * FROM clientes WHERE id=?", (cliente_id,)).fetchone()
         if not cliente:
             return jsonify({"error": "Cliente no encontrado."}), 404
         fecha = datetime.now().strftime("%d/%m/%Y %H:%M")
         anio = datetime.now().year
-        # INSERT y contador en transacción exclusiva: evita duplicar números.
         db.execute("BEGIN IMMEDIATE")
-        num = db.execute("SELECT COALESCE(MAX(CAST(SUBSTR(numero, 9) AS INTEGER)),0)+1 FROM ordenes WHERE numero LIKE ?",
-                         (f"OT-{anio}-%",)).fetchone()[0]
+        if objeto_id:
+            item = db.execute(
+                "SELECT * FROM objetos WHERE id=? AND cliente_id=? AND tipo=?",
+                (objeto_id, cliente_id, tipo)).fetchone()
+            if not item:
+                return jsonify({"error": "El vehículo o módulo no pertenece a este cliente."}), 400
+            if not referencia:
+                referencia = item["identificador"] or item["vin"] or item["serie"]
+        elif nuevo:
+            campos = datos_objeto(nuevo)
+            try:
+                objeto_id = insertar_objeto(db, cliente_id, tipo, campos)
+            except ValueError as e:
+                return jsonify({"error": str(e)}), 400
+            if not referencia:
+                referencia = campos["identificador"] or campos["vin"] or campos["serie"]
+        num = db.execute(
+            "SELECT COALESCE(MAX(CAST(SUBSTR(numero, 9) AS INTEGER)),0)+1 "
+            "FROM ordenes WHERE numero LIKE ?", (f"OT-{anio}-%",)).fetchone()[0]
         numero = f"OT-{anio}-{num:04d}"
         cur = db.execute("""INSERT INTO ordenes
-            (numero,cliente_id,cliente_nombre,cliente_nif,tipo,referencia,descripcion,estado,fecha)
-            VALUES (?,?,?,?,?,?,?,?,?)""",
+            (numero,cliente_id,cliente_nombre,cliente_nif,tipo,referencia,descripcion,estado,fecha,objeto_id)
+            VALUES (?,?,?,?,?,?,?,?,?,?)""",
             (numero, cliente_id, cliente["nombre"], cliente["nif"],
-             tipo, referencia, descripcion, "Recibido", fecha))
+             tipo, referencia, descripcion, "Recibido", fecha, objeto_id))
         orden = db.execute("SELECT * FROM ordenes WHERE id=?", (cur.lastrowid,)).fetchone()
     return jsonify(orden_publica(orden)), 201
 
