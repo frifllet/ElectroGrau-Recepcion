@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#061012">
   <title>ElectroGrau · Recepción</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=81">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=82">
 </head>
 <body>
   <header class="cabecera">
@@ -98,6 +98,23 @@
       <p id="mensaje" class="mensaje" role="status" aria-live="polite"></p>
     </section>
 
+    <section id="orden-confirmada" class="panel oculto" aria-live="polite">
+      <div class="confirmacion-orden">
+        <div class="confirmacion-icono" aria-hidden="true">✓</div>
+        <p class="sobretitulo">ORDEN REGISTRADA · DEMOSTRACIÓN</p>
+        <h2>¡Orden guardada correctamente!</h2>
+        <p id="confirmacion-numero" class="confirmacion-numero"></p>
+        <p id="confirmacion-cliente" class="confirmacion-cliente"></p>
+        <p id="confirmacion-referencia" class="confirmacion-cliente"></p>
+        <p class="secundario">Esta recepción ha quedado registrada en SQLite. El formulario anterior ya está cerrado para evitar cambios accidentales.</p>
+        <div class="confirmacion-acciones">
+          <button type="button" id="confirmacion-inicio" class="boton-principal">Volver al inicio</button>
+          <button type="button" id="confirmacion-otra" class="boton-secundario">+ Nueva recepción</button>
+          <button type="button" id="confirmacion-ficha" class="boton-secundario">Ver ficha del cliente</button>
+        </div>
+      </div>
+    </section>
+
     <section id="estado" class="panel oculto">
       <div class="fila-titulo"><div><p class="sobretitulo">CONTROL INTERNO · DEMOSTRACIÓN</p><h2>Estado de trabajos</h2></div><button class="boton-texto volver" type="button">← Volver al inicio</button></div>
       <p class="secundario">Vista de trabajo interna. Los indicadores aún no reflejan facturas ni cobros reales.</p>
@@ -187,6 +204,6 @@
     </section>
   </main>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=81"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=82"></script>
 </body>
 </html>
