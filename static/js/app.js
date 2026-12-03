@@ -6,6 +6,8 @@ let filtroTipoCliente = "todos";
 let numeroBusqueda = 0;
 let clienteEnFicha = null;
 let revisionObjetos = 0;
+let objetosEnRecepcion = [];
+let objetoActual = null;
 let guardandoOrden = false;
 let ultimoClienteConfirmado = null;
 let ultimoTipoConfirmado = null;
@@ -41,6 +43,7 @@ function abrir(tipo, clientePreseleccionado = null) {
   clienteActual = clientePreseleccionado;
   el("cliente-seleccionado").textContent = "Todavía no hay cliente seleccionado";
   el("cliente-seleccionado-panel").classList.add("oculto");
+  el("busqueda-cliente-panel").classList.remove("oculto");
   el("datos-recepcion-panel").classList.add("oculto");
   el("alta-cliente-panel").classList.add("oculto");
   el("mostrar-alta-cliente").classList.remove("oculto");
@@ -56,7 +59,9 @@ function abrir(tipo, clientePreseleccionado = null) {
   document.querySelectorAll(".filtro-cliente").forEach(b=>b.classList.toggle("activo",b.dataset.tipo==="todos"));
   el("objeto-nuevo-check").checked = false;
   el("objeto-nuevo-campos").classList.add("oculto");
-  el("objeto-existente").replaceChildren(new Option("Selecciona un cliente primero", ""));
+  el("objeto-existente").replaceChildren(new Option("Sin elemento seleccionado", ""));
+  objetosEnRecepcion=[];objetoActual=null;el("filtro-objetos").value="";
+  pintarObjetos();
   for(const id of camposObjeto) el("obj-"+id).value = "";
   if(clienteActual) seleccionar(clienteActual);
   actualizarReferenciaRecepcion();
@@ -76,9 +81,11 @@ function seleccionar(c) {
   clienteActual = c;
   el("objeto-nuevo-check").checked = false;
   el("objeto-nuevo-campos").classList.add("oculto");
+  objetoActual=null;
   el("objeto-existente").value = "";
   el("cliente-seleccionado").textContent = "Cliente seleccionado: " + c.nombre + " · " + c.tipo;
   el("cliente-seleccionado-panel").classList.remove("oculto");
+  el("busqueda-cliente-panel").classList.add("oculto");
   el("datos-recepcion-panel").classList.remove("oculto");
   el("alta-cliente-panel").classList.add("oculto");
   el("mostrar-alta-cliente").classList.add("oculto");
@@ -111,29 +118,75 @@ function tituloObjeto(o) {
   return [o.identificador || o.vin || o.serie, o.marca, o.modelo, o.referencia_oem]
     .filter(Boolean).join(" · ") || (o.tipo==="vehiculo"?"Vehículo":"Módulo")+" #"+o.id;
 }
+const normalObjeto = v => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");
+function pintarObjetos() {
+  const contenedor=el("objetos-lista");
+  contenedor.replaceChildren();
+  const filtro=normalObjeto(el("filtro-objetos").value);
+  const items=objetosEnRecepcion.filter(o=>normalObjeto(
+    [o.identificador,o.marca,o.modelo,o.vin,o.referencia_oem,o.serie,o.clase].join(" ")
+  ).includes(filtro));
+  el("objetos-contador").textContent=objetosEnRecepcion.length+" registrado(s)";
+  el("objeto-selector-panel").classList.toggle("oculto",Boolean(objetoActual));
+  el("objeto-elegido-panel").classList.toggle("oculto",!objetoActual);
+  if(objetoActual)el("objeto-elegido-nombre").textContent=tituloObjeto(objetoActual);
+  if(!items.length){
+    contenedor.append(texto("p",objetosEnRecepcion.length
+      ? "No se encontraron elementos con ese filtro."
+      : "Todavía no hay elementos de este tipo registrados.","vacio"));
+  }
+  items.forEach(o=>{
+    const boton=document.createElement("button");
+    boton.type="button";boton.className="objeto-fila";
+    const info=document.createElement("span");info.className="objeto-fila-info";
+    info.append(texto("strong",o.identificador||o.vin||o.serie||"Elemento #"+o.id));
+    info.append(texto("small",[o.marca,o.modelo,o.clase,o.referencia_oem,o.serie].filter(Boolean).join(" · ")));
+    boton.append(info,texto("span","Seleccionar →","objeto-fila-accion"));
+    boton.addEventListener("click",()=>seleccionarObjeto(o));
+    contenedor.append(boton);
+  });
+  el("objetos-ayuda").classList.toggle("oculto",Boolean(objetoActual));
+}
 async function cargarObjetosRecepcion() {
-  const selector=el("objeto-existente");
   const revision=++revisionObjetos;
   const clienteId=clienteActual?.id;
-  selector.replaceChildren(new Option("Nuevo elemento / sin seleccionar", ""));
+  objetoActual=null;
+  objetosEnRecepcion=[];
+  el("objeto-existente").replaceChildren(new Option("Sin elemento seleccionado",""));
+  el("filtro-objetos").value="";
+  pintarObjetos();
   if(!clienteId)return;
   try {
     const objetos=await solicitar("/api/clientes/"+clienteId+"/objetos");
     if(revision!==revisionObjetos || clienteActual?.id!==clienteId)return;
-    const disponibles=objetos.filter(o=>o.tipo===tipoOrden);
-    disponibles.forEach(o=>selector.add(new Option(tituloObjeto(o),String(o.id))));
-    if(disponibles.length===1)seleccionarObjeto(disponibles[0]);
+    objetosEnRecepcion=objetos.filter(o=>o.tipo===tipoOrden);
+    const selector=el("objeto-existente");
+    objetosEnRecepcion.forEach(o=>selector.add(new Option(tituloObjeto(o),String(o.id))));
+    pintarObjetos();
     actualizarReferenciaRecepcion();
   } catch(e){mensaje(e.message,true);}
 }
 function seleccionarObjeto(o) {
+  objetoActual=o;
   el("objeto-existente").value=String(o.id);
   el("objeto-nuevo-check").checked=false;
   el("objeto-nuevo-campos").classList.add("oculto");
+  pintarObjetos();
   actualizarReferenciaRecepcion();
 }
+function borrarSeleccionObjeto() {
+  objetoActual=null;
+  el("objeto-existente").value="";
+  pintarObjetos();
+  actualizarReferenciaRecepcion();
+}
+el("objeto-cambiar").addEventListener("click",()=> {
+  borrarSeleccionObjeto();
+  el("filtro-objetos").focus();
+});
+el("filtro-objetos").addEventListener("input",pintarObjetos);
 function actualizarReferenciaRecepcion() {
-  const asociada=Boolean(el("objeto-existente").value || el("objeto-nuevo-check").checked);
+  const asociada=Boolean(objetoActual || el("objeto-nuevo-check").checked);
   el("referencia-manual-panel").classList.toggle("oculto", asociada);
   if(asociada)el("referencia").value="";
 }
@@ -147,18 +200,7 @@ function actualizarCamposObjeto() {
 el("objeto-nuevo-check").addEventListener("change",()=>{
   const nuevo=el("objeto-nuevo-check").checked;
   el("objeto-nuevo-campos").classList.toggle("oculto",!nuevo);
-  if(nuevo)el("objeto-existente").value="";
-  actualizarReferenciaRecepcion();
-});
-el("objeto-existente").addEventListener("change",async()=>{
-  if(el("objeto-existente").value){
-    el("objeto-nuevo-check").checked=false;
-    el("objeto-nuevo-campos").classList.add("oculto");
-    try{
-      const data=await solicitar("/api/objetos/"+encodeURIComponent(el("objeto-existente").value));
-      if(String(data.objeto.id)===el("objeto-existente").value)seleccionarObjeto(data.objeto);
-    }catch(e){mensaje(e.message,true);}
-  }
+  if(nuevo)borrarSeleccionObjeto();
   actualizarReferenciaRecepcion();
 });
 el("mostrar-alta-cliente").addEventListener("click",()=>{
@@ -174,12 +216,15 @@ el("cambiar-cliente").addEventListener("click",()=>{
   clienteActual=null;
   ++revisionObjetos;
   el("cliente-seleccionado-panel").classList.add("oculto");
+  el("busqueda-cliente-panel").classList.remove("oculto");
   el("datos-recepcion-panel").classList.add("oculto");
   el("alta-cliente-panel").classList.add("oculto");
   el("mostrar-alta-cliente").classList.remove("oculto");
   el("busqueda").value="";
   el("resultados").replaceChildren();
-  el("objeto-existente").replaceChildren(new Option("Selecciona un cliente primero", ""));
+  objetoActual=null;objetosEnRecepcion=[];
+  el("objeto-existente").replaceChildren(new Option("Sin elemento seleccionado", ""));
+  el("filtro-objetos").value="";pintarObjetos();
   actualizarReferenciaRecepcion();
   mensaje("");
   el("busqueda").focus();
@@ -233,7 +278,7 @@ el("crear-orden").addEventListener("click", async () => {
     ultimoTipoConfirmado=tipoGuardado;
     ++revisionObjetos; // Cancela cargas antiguas de selección.
     el("confirmacion-numero").textContent=orden.numero;
-    el("confirmacion-cliente").textContent="Cliente: "+orden.cliente;
+    el("confirmacion-cliente").textContent="Cliente: "+(orden.cliente_nombre || orden.cliente || clienteGuardado.nombre);
     el("confirmacion-referencia").textContent=orden.tipo+(orden.referencia?" · "+orden.referencia:"");
     mostrar("orden-confirmada");
     // Actualiza contadores de forma independiente, sin revertir la confirmación
@@ -267,7 +312,7 @@ el("confirmacion-ficha").addEventListener("click",()=>{
 function tarjetaOrden(o) {
   const bloque = document.createElement("article");
   bloque.className = "orden";
-  const boton = texto("button", o.numero + " · " + o.cliente + "  ↗", "orden-abrir");
+  const boton = texto("button", o.numero + " · " + (o.cliente_nombre || o.cliente || "Cliente") + "  ↗", "orden-abrir");
   boton.type = "button";
   boton.setAttribute("aria-label", "Abrir orden " + o.numero);
   boton.addEventListener("click", () => abrirOrden(o.id));
@@ -362,7 +407,7 @@ function mostrarDetalleOrden(datos) {
   const o=datos.orden;
   ordenActualId=o.id;
   el("orden-titulo").textContent="Orden "+o.numero;
-  el("orden-cliente").textContent="Cliente: "+o.cliente;
+  el("orden-cliente").textContent="Cliente: "+(o.cliente_nombre || o.cliente || "Cliente");
   el("orden-fecha").textContent=o.fecha;
   el("orden-tipo").textContent=o.tipo;
   el("orden-estado-actual").textContent=o.estado;
