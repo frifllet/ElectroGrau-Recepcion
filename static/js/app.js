@@ -21,7 +21,7 @@ async function solicitar(ruta, opciones) {
 }
 
 function mostrar(id) {
-  for (const destino of ["inicio-panel", "formulario", "consultas"]) {
+  for (const destino of ["inicio-panel", "formulario", "consultas", "estado", "agenda"]) {
     el(destino).classList.toggle("oculto", destino !== id);
   }
   window.scrollTo({top: 0, behavior: "smooth"});
@@ -42,6 +42,10 @@ el("btn-vehiculo").addEventListener("click", () => abrir("vehiculo"));
 el("btn-modulo").addEventListener("click", () => abrir("modulo"));
 el("cerrar").addEventListener("click", () => mostrar("inicio-panel"));
 el("cerrar-consultas").addEventListener("click", () => mostrar("inicio-panel"));
+document.querySelectorAll(".volver").forEach(b => b.addEventListener("click", () => mostrar("inicio-panel")));
+el("btn-estado").addEventListener("click", async () => {mostrar("estado"); await actualizar();});
+el("btn-clientes").addEventListener("click", () => vista("clientes"));
+el("abrir-agenda").addEventListener("click", () => {mostrar("agenda"); cargarAgenda();});
 
 function seleccionar(c) {
   clienteActual = c;
@@ -166,9 +170,46 @@ async function cargarConsulta() {
   }
 }
 function fechaActual() {
-  el("reloj").textContent = new Date().toLocaleDateString("es-ES", {
-    weekday: "long", day: "numeric", month: "long", year: "numeric"
+  const ahora = new Date();
+  el("reloj").textContent = ahora.toLocaleDateString("es-ES", {
+    weekday: "long", day: "numeric", month: "short", year: "numeric"
   });
+  el("hora-actual").textContent = ahora.toLocaleTimeString("es-ES", {hour: "2-digit", minute: "2-digit"});
 }
 fechaActual();
+setInterval(fechaActual, 30000);
+const formatoFecha = (d) => [d.getFullYear(), String(d.getMonth()+1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+el("agenda-fecha").value = formatoFecha(new Date());
+el("agenda-fecha").addEventListener("change", cargarAgenda);
+async function cargarAgenda() {
+  const fecha = el("agenda-fecha").value;
+  if (!fecha) return;
+  const lista = el("agenda-lista");
+  lista.replaceChildren();
+  el("agenda-dia-titulo").textContent = "Citas previstas · " + new Date(fecha+"T12:00:00").toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"long"});
+  try {
+    const citas = await solicitar("/api/agenda?fecha="+encodeURIComponent(fecha));
+    if (!citas.length) lista.append(texto("p","No hay citas previstas para este día.","vacio"));
+    citas.forEach(c => {
+      const bloque=document.createElement("article");
+      bloque.className="orden";
+      bloque.append(texto("strong",c.hora+" · "+c.nombre));
+      bloque.append(texto("p",c.concepto));
+      lista.append(bloque);
+    });
+  } catch(e) {lista.append(texto("p",e.message,"mensaje error"));}
+}
+el("guardar-cita").addEventListener("click", async () => {
+  const m=el("agenda-mensaje");
+  try {
+    const cita=await solicitar("/api/agenda",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({fecha:el("agenda-fecha").value,hora:el("agenda-hora").value,
+        nombre:el("agenda-nombre").value,concepto:el("agenda-concepto").value})});
+    m.textContent="Cita ficticia añadida para las "+cita.hora+".";
+    m.style.color="#c9fc93";
+    el("agenda-nombre").value="";
+    el("agenda-concepto").value="";
+    await cargarAgenda();
+  } catch(e) {m.textContent=e.message;m.style.color="#ff9797";}
+});
 actualizar().catch(console.error);
