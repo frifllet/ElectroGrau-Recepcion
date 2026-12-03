@@ -1,4 +1,4 @@
-"""ElectroGrau Recepción V0.6 · SQLite local de demostración.
+"""ElectroGrau Recepción V0.7 · SQLite local de demostración.
 
 ATENCIÓN: todavía NO apta para datos personales reales:
 faltan autenticación, permisos, copias de seguridad verificadas y revisión RGPD.
@@ -162,6 +162,57 @@ def alta_cliente():
     except sqlite3.IntegrityError:
         return jsonify({"error": "Ya existe un cliente con ese NIF."}), 409
     return jsonify(cliente_publico(fila)), 201
+
+
+
+# V0.7 · Ficha individual y edición de clientes ficticios.
+CAMPOS_EDITABLES = {
+    "tipo": 15, "nombre": 120, "nif": 20, "telefono": 30,
+    "email": 150, "contacto": 100, "domicilio": 200,
+    "cp": 12, "localidad": 100, "provincia": 100
+}
+
+
+@app.get("/api/clientes/<int:cliente_id>")
+def detalle_cliente(cliente_id):
+    with conexion() as db:
+        cliente = db.execute("SELECT * FROM clientes WHERE id=?", (cliente_id,)).fetchone()
+        if cliente is None:
+            return jsonify({"error": "Cliente no encontrado."}), 404
+        ordenes_cliente = db.execute(
+            "SELECT * FROM ordenes WHERE cliente_id=? ORDER BY id DESC", (cliente_id,)
+        ).fetchall()
+    return jsonify({"cliente": cliente_publico(cliente),
+                    "ordenes": [orden_publica(x) for x in ordenes_cliente],
+                    "total_ordenes": len(ordenes_cliente)})
+
+
+@app.put("/api/clientes/<int:cliente_id>")
+def modificar_cliente(cliente_id):
+    datos = request.get_json(silent=True) or {}
+    # Requerimos una ficha completa para no borrar involuntariamente otros campos.
+    if not isinstance(datos, dict) or not all(k in datos for k in CAMPOS_EDITABLES):
+        return jsonify({"error": "Faltan campos de la ficha."}), 400
+    campos = {k: limpio(datos[k], limite) for k, limite in CAMPOS_EDITABLES.items()}
+    campos["nif"] = campos["nif"].upper()
+    if not campos["nombre"]:
+        return jsonify({"error": "El nombre del cliente es obligatorio."}), 400
+    if campos["tipo"] not in TIPOS_CLIENTE:
+        return jsonify({"error": "Tipo de cliente no válido."}), 400
+    campos["nif_normalizado"] = normalizar(campos["nif"]) or None
+    with conexion() as db:
+        existe = db.execute("SELECT id FROM clientes WHERE id=?", (cliente_id,)).fetchone()
+        if existe is None:
+            return jsonify({"error": "Cliente no encontrado."}), 404
+        try:
+            db.execute("UPDATE clientes SET " +
+                       ", ".join(f"{campo}=?" for campo in campos) +
+                       " WHERE id=?", tuple(campos.values()) + (cliente_id,))
+            actualizado = db.execute("SELECT * FROM clientes WHERE id=?", (cliente_id,)).fetchone()
+        except sqlite3.IntegrityError:
+            return jsonify({"error": "Ya existe otro cliente con ese NIF."}), 409
+    # Los datos fiscales de órdenes previas se conservan como instantáneas.
+    return jsonify(cliente_publico(actualizado))
 
 
 @app.post("/api/ordenes")
