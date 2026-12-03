@@ -14,6 +14,11 @@ let ultimoTipoConfirmado = null;
 let ordenActualId = null;
 let origenOrden = null;
 let guardandoCambiosOrden = false;
+let ordenParaFirma = null;
+let firmaDibujada = false;
+let cronoDesde = null;
+let cronoAcumulado = 0;
+let cronoIntervalo = null;
 const el = (id) => document.getElementById(id);
 const mensaje = (valor, error = false) => {
   el("mensaje").textContent = valor;
@@ -33,7 +38,7 @@ async function solicitar(ruta, opciones) {
 }
 
 function mostrar(id) {
-  for (const destino of ["inicio-panel", "formulario", "consultas", "estado", "agenda", "ficha-cliente", "orden-confirmada", "ficha-orden"]) {
+  for (const destino of ["inicio-panel", "formulario", "consultas", "estado", "agenda", "ficha-cliente", "orden-confirmada", "ficha-orden","recepcion-firma"]) {
     el(destino).classList.toggle("oculto", destino !== id);
   }
   window.scrollTo({top: 0, behavior: "smooth"});
@@ -287,6 +292,7 @@ el("crear-orden").addEventListener("click", async () => {
     ultimoTipoConfirmado=tipoGuardado;
     ++revisionObjetos; // Cancela cargas antiguas de selección.
     el("confirmacion-numero").textContent=orden.numero;
+    el("confirmacion-firmar").dataset.ordenId=String(orden.id);
     el("confirmacion-cliente").textContent="Cliente: "+(orden.cliente_nombre || orden.cliente || clienteGuardado.nombre);
     el("confirmacion-referencia").textContent=orden.tipo+(orden.referencia?" · "+orden.referencia:"");
     mostrar("orden-confirmada");
@@ -301,6 +307,7 @@ el("crear-orden").addEventListener("click", async () => {
     boton.textContent="Guardar orden de prueba en SQLite";
   }
 });
+el("confirmacion-firmar").addEventListener("click",()=>abrirFirma(Number(el("confirmacion-firmar").dataset.ordenId)));
 el("confirmacion-inicio").addEventListener("click",()=>{
   ultimoClienteConfirmado=null;
   ultimoTipoConfirmado=null;
@@ -423,6 +430,16 @@ function mostrarDetalleOrden(datos) {
   el("orden-referencia").value=o.referencia||"";
   el("orden-estado").value=o.estado;
   el("orden-descripcion").value=o.descripcion||"";
+  el("orden-firma-estado").textContent=datos.recepcion
+    ?"Recepción firmada en la demo por "+datos.recepcion.firmante+" · "+datos.recepcion.fecha
+    :"Recepción pendiente de firma. La orden de prueba sigue registrada.";
+  el("orden-firmar").classList.toggle("oculto",Boolean(datos.recepcion));
+  el("orden-resguardo").classList.toggle("oculto",!datos.recepcion);
+  el("orden-resguardo").href="/api/ordenes/"+o.id+"/resguardo";
+  pintarIntervenciones(datos.intervenciones||[],datos.minutos_totales||0);
+  pintarArchivos(datos.adjuntos||[]);
+  pintarEntrega(datos.entrega,o.estado);
+
   const lista=el("orden-trazabilidad-lista");
   lista.replaceChildren();
   if(!datos.historial.length){
@@ -443,6 +460,7 @@ async function abrirOrden(id) {
     const datos=await solicitar("/api/ordenes/"+encodeURIComponent(id));
     mostrarDetalleOrden(datos);
     el("orden-mensaje").textContent="";
+    cambiarTabOrden("entrada");
     mostrar("ficha-orden");
   }catch(e){alert("No se pudo abrir la orden: "+e.message);}
 }
@@ -503,6 +521,244 @@ el("orden-editor").addEventListener("submit",async(ev)=>{
     boton.disabled=false;
     boton.textContent="Guardar cambios";
   }
+});
+
+/* V0.12 · Flujo de aceptación y diario técnico: datos y firmas SOLO de prueba. */
+function cambiarTabOrden(tab){
+  for(const id of ["entrada","diario","archivos","cierre"]){
+    el("tab-"+id).classList.toggle("oculto",id!==tab);
+  }
+  document.querySelectorAll(".tab-trabajo").forEach(b=>b.classList.toggle("activo",b.dataset.tab===tab));
+}
+document.querySelectorAll(".tab-trabajo").forEach(b=>b.addEventListener("click",()=>cambiarTabOrden(b.dataset.tab)));
+el("orden-firmar").addEventListener("click",()=>abrirFirma(ordenActualId));
+
+const rfCanvas=el("rf-canvas");
+const rfCtx=rfCanvas.getContext("2d");
+let rfPintando=false;
+function limpiarFirma(){
+  rfCtx.clearRect(0,0,rfCanvas.width,rfCanvas.height);
+  rfCtx.lineWidth=2.7;
+  rfCtx.lineCap="round";
+  rfCtx.lineJoin="round";
+  rfCtx.strokeStyle="#15291a";
+  firmaDibujada=false;
+}
+function coordFirma(e){
+  const r=rfCanvas.getBoundingClientRect();
+  return {x:(e.clientX-r.left)*rfCanvas.width/r.width,
+          y:(e.clientY-r.top)*rfCanvas.height/r.height};
+}
+rfCanvas.addEventListener("pointerdown",e=>{
+  if(el("rf-guardar").disabled)return;
+  rfPintando=true;
+  const p=coordFirma(e);
+  rfCtx.beginPath();rfCtx.moveTo(p.x,p.y);rfCtx.lineTo(p.x+.1,p.y+.1);rfCtx.stroke();
+  rfCanvas.setPointerCapture(e.pointerId);
+  firmaDibujada=true;
+});
+rfCanvas.addEventListener("pointermove",e=>{
+  if(!rfPintando)return;
+  const p=coordFirma(e);rfCtx.lineTo(p.x,p.y);rfCtx.stroke();
+});
+const finFirma=()=>{rfPintando=false;};
+rfCanvas.addEventListener("pointerup",finFirma);
+rfCanvas.addEventListener("pointercancel",finFirma);
+el("rf-limpiar").addEventListener("click",limpiarFirma);
+function ajustarPresupuestoFirma(){
+  const cerrado=el("rf-presupuesto").value==="cerrado";
+  el("rf-precio-panel").classList.toggle("oculto",!cerrado);
+  el("rf-presupuesto-aviso").textContent=cerrado
+    ?"Se requiere aceptación separada del precio cerrado. La firma de entrega se registra en la misma operación."
+    :"Presupuesto pendiente: recibir el vehículo o módulo NO significa aprobar todavía su reparación.";
+  if(!cerrado){el("rf-precio").value="";el("rf-acepta-presupuesto").checked=false;}
+}
+el("rf-presupuesto").addEventListener("change",ajustarPresupuestoFirma);
+async function abrirFirma(id){
+  if(!id)return;
+  try{
+    const datos=await solicitar("/api/ordenes/"+id);
+    if(datos.recepcion){
+      alert("Esta recepción ya está firmada en la demostración. Puedes ver el resguardo desde la ficha de trabajo.");
+      return;
+    }
+    ordenParaFirma=id;
+    const o=datos.orden;
+    el("rf-numero").textContent=o.numero+" · "+o.fecha;
+    el("rf-cliente").textContent="Cliente: "+(o.cliente_nombre||"");
+    el("rf-elemento").textContent="Elemento: "+(o.referencia||"Sin referencia");
+    el("rf-descripcion").textContent=o.descripcion||"";
+    el("rf-firmante").value="";
+    el("rf-informado").checked=false;
+    el("rf-presupuesto").value="pendiente";
+    ajustarPresupuestoFirma();
+    el("rf-precio").value="";
+    el("rf-acepta-presupuesto").checked=false;
+    el("rf-guardar").disabled=false;
+    el("rf-limpiar").disabled=false;
+    el("rf-resultado").classList.add("oculto");
+    el("rf-mensaje").textContent="";
+    limpiarFirma();
+    mostrar("recepcion-firma");
+  }catch(e){alert("No se pudo preparar la firma: "+e.message);}
+}
+el("rf-salir").addEventListener("click",()=>{
+  if(ordenParaFirma){
+    const id=ordenParaFirma;
+    origenOrden="consultas";
+    abrirOrden(id);
+  } else mostrar("inicio-panel");
+});
+el("rf-guardar").addEventListener("click",async()=>{
+  if(!ordenParaFirma)return;
+  const m=el("rf-mensaje");
+  if(!firmaDibujada){m.textContent="Falta firmar en el recuadro.";m.className="mensaje error";return;}
+  if(!el("rf-informado").checked){m.textContent="Confirma que se ha facilitado la información.";m.className="mensaje error";return;}
+  const boton=el("rf-guardar");
+  boton.disabled=true;
+  try{
+    await solicitar("/api/ordenes/"+ordenParaFirma+"/recepcion",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        firmante:el("rf-firmante").value,
+        firma:rfCanvas.toDataURL("image/png"),
+        informacion_entregada:el("rf-informado").checked,
+        modo_presupuesto:el("rf-presupuesto").value,
+        importe_presupuesto:el("rf-precio").value,
+        aceptacion_presupuesto:el("rf-acepta-presupuesto").checked
+      })
+    });
+    m.textContent="Recepción de prueba cerrada y guardada. No se puede sobrescribir.";
+    m.className="mensaje exito";
+    el("rf-resultado").classList.remove("oculto");
+    el("rf-resguardo").href="/api/ordenes/"+ordenParaFirma+"/resguardo";
+    el("rf-limpiar").disabled=true;
+  }catch(e){
+    m.textContent=e.message;m.className="mensaje error";boton.disabled=false;
+  }
+});
+el("rf-trabajar").addEventListener("click",()=>{
+  if(!ordenParaFirma)return;
+  origenOrden="consultas";
+  abrirOrden(ordenParaFirma);
+});
+
+function minutosLegibles(n){
+  const h=Math.floor(n/60),m=n%60;
+  return (h?h+" h ":"")+m+" min";
+}
+function pintarIntervenciones(items,total){
+  el("intervenciones-total").textContent=minutosLegibles(total)+" acumulados";
+  const l=el("intervenciones-lista");l.replaceChildren();
+  if(!items.length)l.append(texto("p","Aún no hay actuaciones técnicas registradas.","vacio"));
+  items.forEach(item=>{
+    const card=document.createElement("article");card.className="evento-orden";
+    card.append(texto("strong",item.concepto));
+    card.append(texto("span",item.fecha+" · "+minutosLegibles(item.minutos)+(item.categoria?" · "+item.categoria:""),"detalle"));
+    if(item.detalle)card.append(texto("p",item.detalle));
+    l.append(card);
+  });
+}
+function pintarArchivos(items){
+  const l=el("archivos-lista");l.replaceChildren();
+  if(!items.length)l.append(texto("p","No hay archivos adjuntos todavía.","vacio"));
+  items.forEach(item=>{
+    const c=document.createElement("article");c.className="evento-orden";
+    const a=document.createElement("a");
+    a.href="/api/ordenes/"+ordenActualId+"/adjuntos/"+item.id;
+    a.textContent=item.nombre;a.className="enlace-adjunto";a.rel="noopener";
+    c.append(a,texto("span",item.fecha+" · "+Math.ceil(item.tamano/1024)+" KB","detalle"));
+    l.append(c);
+  });
+}
+function pintarEntrega(entrega,estado){
+  el("entrega-estado").textContent=entrega
+    ?"Entregado el "+entrega.fecha+" a "+entrega.receptor
+    :"Entrega todavía no registrada. Estado técnico actual: "+estado;
+  el("entrega-form").classList.toggle("oculto",Boolean(entrega));
+}
+el("intervencion-form").addEventListener("submit",async e=>{
+  e.preventDefault();if(!ordenActualId)return;
+  const m=el("it-mensaje");
+  try{
+    await solicitar("/api/ordenes/"+ordenActualId+"/intervenciones",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({
+        concepto:el("it-concepto").value,categoria:el("it-categoria").value,
+        detalle:el("it-detalle").value,minutos:el("it-minutos").value
+      })
+    });
+    el("it-concepto").value="";el("it-detalle").value="";
+    el("it-minutos").value="0";el("it-categoria").value="";
+    cronoAcumulado=0;cronoDesde=null;actualizarCrono();
+    const d=await solicitar("/api/ordenes/"+ordenActualId);
+    pintarIntervenciones(d.intervenciones,d.minutos_totales);
+    m.textContent="Intervención técnica guardada.";m.className="mensaje exito";
+  }catch(err){m.textContent=err.message;m.className="mensaje error";}
+});
+function msCrono(){
+  return cronoAcumulado+(cronoDesde?Date.now()-cronoDesde:0);
+}
+function actualizarCrono(){
+  const seg=Math.floor(msCrono()/1000);
+  el("it-crono").textContent=String(Math.floor(seg/60)).padStart(2,"0")+":"+String(seg%60).padStart(2,"0");
+}
+el("it-iniciar").addEventListener("click",()=>{
+  if(cronoDesde)return;
+  cronoDesde=Date.now();
+  actualizarCrono();
+  if(cronoIntervalo)clearInterval(cronoIntervalo);
+  cronoIntervalo=setInterval(actualizarCrono,1000);
+});
+el("it-pausar").addEventListener("click",()=>{
+  if(cronoDesde){cronoAcumulado+=Date.now()-cronoDesde;cronoDesde=null;}
+  if(cronoIntervalo){clearInterval(cronoIntervalo);cronoIntervalo=null;}
+  el("it-minutos").value=String(Math.ceil(msCrono()/60000));
+  actualizarCrono();
+});
+el("experiencia-buscar").addEventListener("input",async()=>{
+  const q=el("experiencia-buscar").value.trim();
+  const l=el("experiencia-resultados");l.replaceChildren();
+  if(q.length<2)return;
+  try{
+    const items=await solicitar("/api/intervenciones/buscar?q="+encodeURIComponent(q));
+    items.forEach(i=>{
+      const c=document.createElement("article");c.className="evento-orden";
+      const b=texto("button",i.numero+" · "+i.concepto,"orden-abrir");
+      b.type="button";b.addEventListener("click",()=>abrirOrden(i.orden_id));
+      c.append(b,texto("span",i.referencia+" · "+minutosLegibles(i.minutos),"detalle"));
+      if(i.detalle)c.append(texto("p",i.detalle));
+      l.append(c);
+    });
+    if(!items.length)l.append(texto("p","No hay coincidencias registradas.","vacio"));
+  }catch(e){l.append(texto("p",e.message,"mensaje error"));}
+});
+el("archivo-form").addEventListener("submit",async e=>{
+  e.preventDefault();if(!ordenActualId)return;
+  const f=el("archivo-subir").files[0],m=el("archivo-mensaje");
+  if(!f){m.textContent="Elige un archivo.";m.className="mensaje error";return;}
+  const form=new FormData();form.append("archivo",f);
+  try{
+    await solicitar("/api/ordenes/"+ordenActualId+"/adjuntos",{method:"POST",body:form});
+    el("archivo-subir").value="";
+    const datos=await solicitar("/api/ordenes/"+ordenActualId);
+    pintarArchivos(datos.adjuntos);
+    m.textContent="Archivo incorporado a esta orden de prueba.";m.className="mensaje exito";
+  }catch(err){m.textContent=err.message;m.className="mensaje error";}
+});
+el("entrega-form").addEventListener("submit",async e=>{
+  e.preventDefault();if(!ordenActualId)return;
+  const m=el("entrega-mensaje");
+  try{
+    await solicitar("/api/ordenes/"+ordenActualId+"/entrega",{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({receptor:el("entrega-receptor").value,
+        observaciones:el("entrega-notas").value})
+    });
+    const datos=await solicitar("/api/ordenes/"+ordenActualId);
+    pintarEntrega(datos.entrega,datos.orden.estado);
+    m.textContent="Entrega registrada.";m.className="mensaje exito";
+  }catch(err){m.textContent=err.message;m.className="mensaje error";}
 });
 const camposFicha = ["nombre","tipo","nif","telefono","email","contacto","domicilio","cp","localidad","provincia"];
 function lineaFicha(contenedor,etiqueta,valor,tipo=null) {
