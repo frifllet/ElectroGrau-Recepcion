@@ -394,3 +394,50 @@
   .gran-boton.agenda-tarjeta .contenido-boton small,.gran-boton.empresa-tarjeta .contenido-boton small{font-size:clamp(15px,4.2vw,20px)}
   .modulo-interno-grid{grid-template-columns:1fr}
 }
+
+/* V0.12.4 · Jerarquía tipográfica exactamente igual en las seis tarjetas.
+   Anula las diferencias antiguas para Clientes, Trabajos, Agenda, etc. */
+.pantalla-inicio .gran-boton .contenido-boton .textos{
+  align-items:flex-start;
+  justify-content:center;
+  gap:5px;
+}
+.pantalla-inicio .gran-boton .contenido-boton small{
+  display:block;
+  color:#141d20;
+  font-size:clamp(12px,1.65vw,23px);
+  font-weight:900;
+  font-style:italic;
+  letter-spacing:-.6px;
+  line-height:1.04;
+  white-space:nowrap;
+}
+.pantalla-inicio .gran-boton .contenido-boton strong{
+  display:block;
+  color:#8aaa00;
+  font-size:clamp(20px,2.7vw,38px);
+  font-weight:950;
+  font-style:italic;
+  letter-spacing:-.9px;
+  line-height:1.04;
+  white-space:nowrap;
+}
+.pantalla-inicio .gran-boton .detalle-boton{
+  color:#273034;
+  font-size:clamp(10px,.95vw,13px);
+  font-weight:400;
+  font-style:normal;
+  line-height:1.3;
+}
+@media(min-width:700px) and (max-width:1100px){
+  .pantalla-inicio .gran-boton .contenido-boton small{font-size:clamp(12px,1.65vw,18px)}
+  .pantalla-inicio .gran-boton .contenido-boton strong{font-size:clamp(20px,2.7vw,29px)}
+}
+@media(max-width:699px){
+  .pantalla-inicio .gran-boton .contenido-boton small{font-size:clamp(11px,2.1vw,15px)}
+  .pantalla-inicio .gran-boton .contenido-boton strong{font-size:clamp(16px,3vw,23px)}
+}
+@media(max-width:520px){
+  .pantalla-inicio .gran-boton .contenido-boton small{font-size:clamp(15px,4.2vw,20px)}
+  .pantalla-inicio .gran-boton .contenido-boton strong{font-size:clamp(23px,6.3vw,32px)}
+}
