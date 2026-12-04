@@ -458,3 +458,49 @@
   .cabecera .marca-enlace{padding-inline:10px}
   .cabecera .logo-real{object-fit:contain;object-position:center}
 }
+
+/* V0.12.6 · iPad vertical: cabecera ~1 cm más alta y mejor proporcionada.
+   Solo afecta a tablet en vertical; preserva tarjetas y pantallas internas. */
+@media (min-width:700px) and (max-width:1100px) and (orientation:portrait){
+  .cabecera{
+    min-height:149px;
+    padding-top:14px;
+    padding-bottom:14px;
+    gap:10px;
+  }
+  .cabecera .marca-enlace{
+    flex:1 1 48%;
+    padding-inline:2px;
+    min-width:0;
+  }
+  .cabecera .logo-real{
+    width:100%;
+    max-width:440px;
+    height:119px;
+    object-fit:contain;
+    object-position:center;
+  }
+  .cabecera-derecha{
+    flex:0 1 auto;
+    max-width:51%;
+  }
+  .cabecera .agenda-header{
+    min-height:95px;
+    padding:13px 12px;
+    gap:9px;
+  }
+  .cabecera .fecha-texto{
+    font-size:14px;
+    line-height:1.28;
+    max-width:132px;
+  }
+  .cabecera .agenda-header strong{
+    font-size:24px;
+    padding:0 10px;
+  }
+  .cabecera .agenda-enlace{
+    font-size:15px;
+    padding-left:9px;
+  }
+  .cabecera .agenda-icono{font-size:26px}
+}
