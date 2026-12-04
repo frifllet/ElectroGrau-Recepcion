@@ -38,7 +38,7 @@ async function solicitar(ruta, opciones) {
 }
 
 function mostrar(id) {
-  for (const destino of ["inicio-panel", "formulario", "consultas", "estado", "agenda", "ficha-cliente", "orden-confirmada", "ficha-orden","recepcion-firma"]) {
+  for (const destino of ["inicio-panel", "formulario", "consultas", "estado", "agenda", "ficha-cliente", "orden-confirmada", "ficha-orden","recepcion-firma","empresa-panel","laboratorio-panel"]) {
     el(destino).classList.toggle("oculto", destino !== id);
   }
   window.scrollTo({top: 0, behavior: "smooth"});
@@ -81,6 +81,59 @@ document.querySelectorAll(".volver").forEach(b => b.addEventListener("click", ()
 el("btn-estado").addEventListener("click", async () => {mostrar("estado"); await actualizar();});
 el("btn-clientes").addEventListener("click", () => vista("clientes"));
 el("abrir-agenda").addEventListener("click", () => {mostrar("agenda"); cargarAgenda();});
+
+function abrirAgendaPrincipal(){
+  mostrar("agenda");
+  cargarAgenda();
+}
+function abrirEmpresa(){
+  mostrar("empresa-panel");
+}
+function abrirLaboratorio(){
+  mostrar("laboratorio-panel");
+  el("laboratorio-buscar").focus({preventScroll:true});
+}
+el("btn-agenda").addEventListener("click",abrirAgendaPrincipal);
+el("btn-empresa").addEventListener("click",abrirEmpresa);
+el("empresa-trabajos").addEventListener("click",async()=>{
+  mostrar("estado");
+  await actualizar();
+});
+el("btn-laboratorio").addEventListener("click",abrirLaboratorio);
+el("logo-laboratorio").addEventListener("click",abrirLaboratorio);
+let ultimaBusquedaLaboratorio=0;
+el("laboratorio-buscar").addEventListener("input",async()=>{
+  const secuencia=++ultimaBusquedaLaboratorio;
+  const query=el("laboratorio-buscar").value.trim();
+  const lista=el("laboratorio-resultados"),info=el("laboratorio-info");
+  lista.replaceChildren();
+  if(query.length<2){
+    info.textContent="Escribe al menos dos caracteres para consultar los trabajos guardados.";
+    return;
+  }
+  info.textContent="Buscando intervenciones anteriores…";
+  try{
+    const items=await solicitar("/api/intervenciones/buscar?q="+encodeURIComponent(query));
+    if(secuencia!==ultimaBusquedaLaboratorio)return;
+    info.textContent=items.length+" intervención(es) encontradas en las órdenes de demostración.";
+    if(!items.length)lista.append(texto("p","No hay coincidencias registradas.","vacio"));
+    items.forEach(item=>{
+      const caja=document.createElement("article");
+      caja.className="evento-orden";
+      const boton=texto("button",item.numero+" · "+item.concepto,"orden-abrir");
+      boton.type="button";
+      boton.addEventListener("click",()=>abrirOrden(item.orden_id));
+      caja.append(boton,texto("span",(item.referencia||"Sin referencia")+" · "+item.fecha+" · "+minutosLegibles(item.minutos),"detalle"));
+      if(item.detalle)caja.append(texto("p",item.detalle));
+      lista.append(caja);
+    });
+  }catch(err){
+    if(secuencia!==ultimaBusquedaLaboratorio)return;
+    info.textContent="No se pudo consultar la biblioteca.";
+    lista.append(texto("p",err.message,"mensaje error"));
+  }
+});
+
 
 function seleccionar(c) {
   clienteActual = c;
@@ -419,7 +472,7 @@ async function cargarConsulta() {
 
 
 function marcarOrigenOrden() {
-  for(const id of ["ficha-cliente","consultas","estado","orden-confirmada"]){
+  for(const id of ["ficha-cliente","consultas","estado","orden-confirmada","laboratorio-panel"]){
     if(!el(id).classList.contains("oculto")) return id;
   }
   return "consultas";
@@ -490,6 +543,8 @@ el("orden-volver").addEventListener("click",async()=>{
     await actualizar();
   } else if(origen==="orden-confirmada"){
     mostrar("orden-confirmada");
+  } else if(origen==="laboratorio-panel"){
+    mostrar("laboratorio-panel");
   } else {
     mostrar("consultas");
     await cargarConsulta();
