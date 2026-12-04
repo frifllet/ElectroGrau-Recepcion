@@ -322,3 +322,75 @@
 #archivo-form input{max-width:100%}
 #entrega-form{margin:15px 0}
 @media(max-width:700px){.recepcion-publica{padding:13px}.tab-trabajo{flex:1;padding:8px 7px;font-size:12px}}
+
+/* V0.12.3 · Tercera fila, control de empresa y laboratorio técnico.
+   Respetar fotografías y estructura aprobadas de los cuatro accesos originales. */
+.marca-enlace{appearance:none;background:transparent;border:0;color:inherit;padding:0;text-align:left;cursor:pointer}
+.marca-enlace:hover .logo-real{filter:drop-shadow(0 0 8px #d7ff0055)}
+.marca-enlace:focus-visible{outline:2px solid var(--lima);outline-offset:5px;border-radius:8px}
+.gran-boton.agenda-tarjeta,.gran-boton.empresa-tarjeta{
+  border-color:#dbe4e6;
+  background:linear-gradient(125deg,#f9fbfd,#e9eff3);
+}
+.gran-boton.agenda-tarjeta .fotografia,.gran-boton.empresa-tarjeta .fotografia{
+  width:46%;background-color:#0a1a1e;background-size:cover;background-position:center;
+}
+.gran-boton.agenda-tarjeta .fotografia{background-image:url("../img/agenda.svg")}
+.gran-boton.empresa-tarjeta .fotografia{background-image:url("../img/empresa.svg")}
+.gran-boton.agenda-tarjeta .contenido-boton,.gran-boton.empresa-tarjeta .contenido-boton{
+  margin-left:46%;min-width:0;display:flex;align-items:center;justify-content:center;
+  padding:12px clamp(8px,1.15vw,18px);
+}
+.gran-boton.agenda-tarjeta .contenido-boton .textos,
+.gran-boton.empresa-tarjeta .contenido-boton .textos{
+  display:flex;flex-direction:column;align-items:flex-start;justify-content:center;
+  border-left:2px solid #222b2e;padding-left:clamp(9px,1.05vw,16px);
+  width:100%;min-width:0;gap:5px
+}
+.gran-boton.agenda-tarjeta .contenido-boton small,.gran-boton.empresa-tarjeta .contenido-boton small{
+  display:block;color:#141d20;font-size:clamp(13px,1.7vw,25px);
+  font-style:italic;font-weight:900;letter-spacing:-.7px;white-space:nowrap
+}
+.gran-boton.agenda-tarjeta .contenido-boton strong,.gran-boton.empresa-tarjeta .contenido-boton strong{
+  color:#8aaa00;font-size:clamp(22px,2.7vw,40px);font-style:italic;font-weight:950;
+  letter-spacing:-1px;line-height:1.04;white-space:nowrap
+}
+.gran-boton.agenda-tarjeta .detalle-boton,.gran-boton.empresa-tarjeta .detalle-boton{
+  color:#273034;font-size:clamp(10px,.95vw,13px);line-height:1.3;white-space:normal
+}
+.acceso-laboratorio{display:flex;justify-content:center;margin:15px 0 5px}
+.boton-lab{display:flex;align-items:center;justify-content:center;gap:12px;
+  min-height:46px;padding:8px 22px;background:#132522;color:#e6f4df;
+  border:1px solid #5d8155;border-radius:99px;font-weight:800;letter-spacing:.2px}
+.boton-lab:hover{border-color:var(--lima);color:var(--lima)}
+.modulo-interno-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:17px 0}
+.modulo-interno{background:#102225;border:1px solid #3c5a51;border-radius:12px;padding:18px;min-width:0}
+.modulo-interno h3{margin:6px 0 9px}.modulo-interno p{color:#c4d6ce;line-height:1.5;font-size:14px}
+.modulo-interno .boton-secundario{margin:5px 0 0}
+.simbolo-modulo{color:var(--lima);font-size:30px}
+.etiqueta-proximamente{display:inline-block;color:#c5cfbd;border:1px solid #66766e;border-radius:99px;padding:6px 11px;font-size:11px;font-weight:700}
+.laboratorio-resultados{margin:14px 0 24px;max-height:360px}
+@media(min-width:1101px){
+  .gran-boton{height:clamp(180px,23vh,270px)}
+}
+@media(min-width:700px) and (max-width:1100px){
+  .gran-boton{height:clamp(155px,21vh,215px)}
+  .gran-boton.agenda-tarjeta .contenido-boton strong,.gran-boton.empresa-tarjeta .contenido-boton strong{font-size:clamp(20px,2.7vw,29px)}
+  .gran-boton.agenda-tarjeta .contenido-boton small,.gran-boton.empresa-tarjeta .contenido-boton small{font-size:clamp(12px,1.65vw,18px)}
+  .gran-boton.agenda-tarjeta .detalle-boton,.gran-boton.empresa-tarjeta .detalle-boton{font-size:clamp(9px,1.05vw,12px)}
+}
+@media(min-width:700px) and (max-width:1100px) and (orientation:portrait){
+  .gran-boton{height:clamp(185px,21.5vh,244px)}
+  .cuatro-accesos{gap:12px}
+}
+@media(max-width:720px){
+  .gran-boton.agenda-tarjeta .contenido-boton,.gran-boton.empresa-tarjeta .contenido-boton{padding:9px 5px}
+  .gran-boton.agenda-tarjeta .contenido-boton .textos,.gran-boton.empresa-tarjeta .contenido-boton .textos{padding-left:7px}
+  .gran-boton.agenda-tarjeta .contenido-boton strong,.gran-boton.empresa-tarjeta .contenido-boton strong{font-size:clamp(16px,3vw,23px)}
+  .gran-boton.agenda-tarjeta .contenido-boton small,.gran-boton.empresa-tarjeta .contenido-boton small{font-size:clamp(11px,2.1vw,15px)}
+}
+@media(max-width:520px){
+  .gran-boton.agenda-tarjeta .contenido-boton strong,.gran-boton.empresa-tarjeta .contenido-boton strong{font-size:clamp(23px,6.3vw,32px)}
+  .gran-boton.agenda-tarjeta .contenido-boton small,.gran-boton.empresa-tarjeta .contenido-boton small{font-size:clamp(15px,4.2vw,20px)}
+  .modulo-interno-grid{grid-template-columns:1fr}
+}
