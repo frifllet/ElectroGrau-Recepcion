@@ -5,14 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#061012">
   <title>ElectroGrau · Recepción</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=12">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=123">
 </head>
 <body>
   <header class="cabecera">
-    <div class="marca">
+    <button id="logo-laboratorio" class="marca marca-enlace" type="button" aria-label="Abrir Laboratorio técnico" title="Laboratorio técnico · acceso interno">
       <img class="logo-real" src="{{ url_for('static', filename='img/logo-electrograu.webp') }}" alt="ElectroGrau · Electrónica y programación · Diagnosis avanzada del automóvil">
       <div class="logo-respaldo" aria-hidden="true">ELECTRO<span>GRAU</span><small>ELECTRÓNICA · PROGRAMACIÓN</small></div>
-    </div>
+    </button>
     <div class="cabecera-derecha">
       <button id="abrir-agenda" class="agenda-header" type="button" aria-label="Abrir la agenda de citas">
         <span class="agenda-icono">▦</span><span id="reloj" class="fecha-texto"></span><strong id="hora-actual"></strong><span class="agenda-enlace">Agenda ↗</span>
@@ -39,8 +39,17 @@
           <span class="detalle-angulo"></span><span class="fotografia"></span>
           <span class="contenido-boton"><span class="textos"><strong>CLIENTES</strong><span class="detalle-boton">Gestión y búsqueda</span></span></span>
         </button>
+        <button id="btn-agenda" class="gran-boton agenda-tarjeta" type="button">
+          <span class="detalle-angulo"></span><span class="fotografia"></span>
+          <span class="contenido-boton"><span class="textos"><small>AGENDA Y</small><strong>CITAS</strong><span class="detalle-boton">Planificación diaria</span></span></span>
+        </button>
+        <button id="btn-empresa" class="gran-boton empresa-tarjeta" type="button">
+          <span class="detalle-angulo"></span><span class="fotografia"></span>
+          <span class="contenido-boton"><span class="textos"><small>CONTROL DE</small><strong>EMPRESA</strong><span class="detalle-boton">Administración y gastos</span></span></span>
+        </button>
       </div>
-      <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción V0.12 · SQLite local de prueba · No introducir datos reales</p>
+      <div class="acceso-laboratorio"><button id="btn-laboratorio" type="button" class="boton-lab" title="Biblioteca y procedimientos internos">⌁ <span>Laboratorio técnico</span><span aria-hidden="true">→</span></button></div>
+      <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción V0.12.3 · SQLite local de prueba · No introducir datos reales</p>
     </section>
 
     <section id="formulario" class="panel oculto">
@@ -348,6 +357,43 @@
       </div>
     </section>
 
+    <section id="empresa-panel" class="panel oculto">
+      <div class="fila-titulo"><div><p class="sobretitulo">ADMINISTRACIÓN · DEMOSTRACIÓN</p><h2>Control de empresa</h2></div>
+        <button type="button" class="boton-texto volver">← Volver al inicio</button></div>
+      <p class="secundario">Panel interno de organización. La facturación y el cobro están relacionados con las órdenes de trabajo; aquí agruparemos las compras, proveedores, gastos y documentación empresarial.</p>
+      <div class="modulo-interno-grid">
+        <article class="modulo-interno"><span class="simbolo-modulo">▤</span><h3>Facturación y cobros</h3>
+          <p>Consulta los apartados administrativos del panel Estado de trabajos. Los estados de facturación y cobro todavía están en desarrollo.</p>
+          <button id="empresa-trabajos" class="boton-secundario" type="button">Ir a Estado de trabajos →</button></article>
+        <article class="modulo-interno"><span class="simbolo-modulo">▣</span><h3>Gastos y compras</h3>
+          <p>Futuro registro de facturas recibidas, herramientas, consumibles y gastos fijos. Aún no permite introducir registros.</p>
+          <span class="etiqueta-proximamente">En preparación</span></article>
+        <article class="modulo-interno"><span class="simbolo-modulo">◈</span><h3>Proveedores y gestoría</h3>
+          <p>Futuro directorio de proveedores y comprobación de las facturas entregadas a la gestoría.</p>
+          <span class="etiqueta-proximamente">En preparación</span></article>
+        <article class="modulo-interno"><span class="simbolo-modulo">▥</span><h3>Resumen económico</h3>
+          <p>Futuras estadísticas de gastos, ingresos y evolución del taller, sin duplicar la facturación de las órdenes.</p>
+          <span class="etiqueta-proximamente">En preparación</span></article>
+      </div>
+    </section>
+
+    <section id="laboratorio-panel" class="panel oculto">
+      <div class="fila-titulo"><div><p class="sobretitulo">CONSULTA INTERNA · DEMOSTRACIÓN</p><h2>Laboratorio técnico</h2></div>
+        <button type="button" class="boton-texto volver">← Volver al inicio</button></div>
+      <p class="secundario">Busca experiencias anteriores sin recordar el nombre del cliente. El buscador recupera las intervenciones técnicas guardadas en las órdenes de prueba.</p>
+      <label for="laboratorio-buscar">Buscar avería, operación, marca, centralita o sistema</label>
+      <input id="laboratorio-buscar" autocomplete="off" placeholder="Ej.: Bosch, Fiat airbag, CAN, EEPROM...">
+      <p id="laboratorio-info" class="secundario" role="status">Escribe al menos dos caracteres para consultar los trabajos guardados.</p>
+      <div id="laboratorio-resultados" class="intervenciones-lista laboratorio-resultados"></div>
+      <h3>Biblioteca técnica · próximas funciones</h3>
+      <div class="modulo-interno-grid">
+        <article class="modulo-interno"><span class="simbolo-modulo">▧</span><h3>Centralitas y memorias</h3><p>Referencias ECU/TCU, procesadores, EEPROM, pinouts y procedimientos.</p><span class="etiqueta-proximamente">En preparación</span></article>
+        <article class="modulo-interno"><span class="simbolo-modulo">⌁</span><h3>Osciloscopio y CAN BUS</h3><p>Capturas, mediciones, señales y casos de diagnóstico en redes.</p><span class="etiqueta-proximamente">En preparación</span></article>
+        <article class="modulo-interno"><span class="simbolo-modulo">◴</span><h3>Tiempos por operación</h3><p>Referencias de tiempo registradas en intervenciones técnicas anteriores.</p><span class="etiqueta-proximamente">En preparación</span></article>
+        <article class="modulo-interno"><span class="simbolo-modulo">⚙</span><h3>Investigación y prototipos</h3><p>Banco universal, simulador de señales, analizadores y desarrollo de adaptadores.</p><span class="etiqueta-proximamente">En preparación</span></article>
+      </div>
+    </section>
+
     <section id="agenda" class="panel oculto">
       <div class="fila-titulo"><div><p class="sobretitulo">ORGANIZACIÓN · DEMOSTRACIÓN</p><h2>Agenda de citas</h2></div><button class="boton-texto volver" type="button">← Volver al inicio</button></div>
       <p class="secundario">Planifica las entradas previstas. Las citas ficticias se conservan en SQLite incluso después de reiniciar.</p>
@@ -369,6 +415,6 @@
     </section>
   </main>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=122"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=123"></script>
 </body>
 </html>
