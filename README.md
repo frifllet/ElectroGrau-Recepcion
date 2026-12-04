@@ -129,3 +129,12 @@ La prueba de iPad requiere configuración posterior segura: no exponer Flask ni 
 - La ficha de recepción firmada no puede sobrescribirse desde su endpoint. Editar después la descripción de la orden **no modifica la instantánea que se firmó**, por lo que cualquier alcance o precio posterior necesita autorización adicional.
 - El cronómetro es un apoyo de pantalla; antes de cerrar o recargar hay que detenerlo y guardar manualmente la intervención para no perder ese tiempo.
 - Para un uso real todavía faltan HTTPS, acceso por roles, protección CSRF, validación de identidad y representación, entrega al cliente de resguardo legal, validación de documentos, privacidad real y política de conservación, copias verificadas y procedimientos RGPD. NO utilizar datos personales reales ni exponer el servidor Flask al iPad o Internet.
+
+
+## V0.12.3 · Portada para iPad: seis accesos
+
+- Se mantienen intactos los cuatro accesos originales y se añade una tercera fila: **Agenda y citas** (abre la agenda SQLite existente) y **Control de empresa** (panel informativo y acceso a Estado de trabajos; gastos/proveedores aún en preparación).
+- Acceso discreto **Laboratorio técnico** debajo de las seis tarjetas; el logotipo también abre ese panel. El buscador del laboratorio consulta las intervenciones técnicas guardadas con `/api/intervenciones/buscar` y permite volver a la ficha de cada orden.
+- Diseño adaptable a iPad en orientación vertical y horizontal. Los dos mosaicos nuevos utilizan ilustraciones SVG originales dentro del mismo estilo oscuro/lima. Se conservan las imágenes, nombres y acciones de las cuatro tarjetas existentes.
+- No se cambia el esquema SQLite ni se borra, migra o reinicia ninguna base de datos. Actualizar con `git pull origin main`, reiniciar Flask y recargar la web-app del iPad (si está en caché, cerrarla y volver a abrirla).
+- **Todavía exclusivamente pruebas con datos ficticios**: no hay permisos/usuarios dentro de la aplicación; el enlace a Laboratorio técnico desde el logotipo no es un mecanismo de autenticación. La conexión privada por Tailscale no sustituye los permisos internos.
