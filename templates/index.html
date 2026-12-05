@@ -385,6 +385,28 @@
       <input id="laboratorio-buscar" autocomplete="off" placeholder="Ej.: Bosch, Fiat airbag, CAN, EEPROM...">
       <p id="laboratorio-info" class="secundario" role="status">Escribe al menos dos caracteres para consultar los trabajos guardados.</p>
       <div id="laboratorio-resultados" class="intervenciones-lista laboratorio-resultados"></div>
+      <h3>Expedientes técnicos propios</h3>
+      <div id="lab-expedientes">
+        <div class="acciones-orden">
+          <button type="button" id="lab-nuevo" class="boton-principal">+ Nuevo expediente</button>
+          <button type="button" id="lab-importar" class="boton-secundario">Importar ficha JSON</button>
+          <input type="file" id="lab-archivo" accept=".json,application/json" hidden>
+        </div>
+        <label for="lab-q">Buscar en biblioteca propia</label>
+        <input id="lab-q" placeholder="BMW 525d E60, Bosch, EEPROM, DTC...">
+        <p id="lab-aviso" class="mensaje" role="status"></p>
+        <div id="lab-lista" class="intervenciones-lista"></div>
+        <form id="lab-form" class="oculto">
+          <h3 id="lab-titulo-form">Nuevo expediente técnico</h3>
+          <div id="lab-campos" class="cuadricula"></div>
+          <label for="lab-estado">Estado de verificación</label>
+          <select id="lab-estado"><option>pendiente</option><option>en investigación</option><option>resuelto</option><option>verificado</option></select>
+          <div class="acciones-orden">
+            <button type="submit" class="boton-principal">Guardar expediente</button>
+            <button type="button" id="lab-cancelar" class="boton-secundario">Cancelar</button>
+          </div>
+        </form>
+      </div>
       <h3>Biblioteca técnica · próximas funciones</h3>
       <div class="modulo-interno-grid">
         <article class="modulo-interno"><span class="simbolo-modulo">▧</span><h3>Centralitas y memorias</h3><p>Referencias ECU/TCU, procesadores, EEPROM, pinouts y procedimientos.</p><span class="etiqueta-proximamente">En preparación</span></article>
@@ -416,5 +438,6 @@
   </main>
 
   <script src="{{ url_for('static', filename='js/app.js') }}?v=123"></script>
+  <script src="{{ url_for('static', filename='js/laboratorio.js') }}?v=1"></script>
 </body>
 </html>
