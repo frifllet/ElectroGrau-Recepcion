@@ -8,7 +8,7 @@ from uuid import uuid4
 CAMPOS = {"titulo":200,"marca":80,"modelo":100,"plataforma":80,"motor":100,
           "modulo":100,"referencia":150,"fabricante":100,"dtc":300,
           "sintomas":4000,"herramientas":2000,"procedimiento":12000,
-          "mediciones":8000,"resultado":8000,"etiquetas":1000,"fuente":500}
+          "mediciones":8000,"resultado":8000,"etiquetas":1000,"fuente":500,"documentacion_pendiente":4000}
 ESTADOS = {"pendiente","en investigación","resuelto","verificado"}
 
 def normalizar(texto):
@@ -73,6 +73,7 @@ def guardar(db, datos, expediente_id=None):
 def publico(fila):
     item = dict(fila)
     item.update(json.loads(item.pop("datos_json")))
+    item.setdefault("documentacion_pendiente", "")
     item["numero"] = f"LAB-{item['id']:06d}"
     return item
 
