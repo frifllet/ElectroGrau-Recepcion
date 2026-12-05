@@ -11,7 +11,7 @@
     ["procedimiento","Procedimiento, dificultades y pruebas fallidas",12000],
     ["mediciones","Mediciones y evidencias",8000],
     ["resultado","Resultado, solución y verificación",8000],
-    ["etiquetas","Etiquetas y términos alternativos",1000],["fuente","Origen de la información",500]
+    ["etiquetas","Etiquetas y términos alternativos",1000],["fuente","Origen de la información",500],["documentacion_pendiente","Documentación pendiente de completar",4000]
   ];
   let editando = null, secuencia = 0, guardando = false;
   const aviso = texto => { $("lab-aviso").textContent = texto; };
@@ -49,20 +49,22 @@
       if (turno !== secuencia) return;
       const lista = $("lab-lista");
       lista.replaceChildren();
-      for (const item of datos) {
+      const visibles = $("lab-pendientes").checked ? datos.filter(item => item.documentacion_pendiente?.trim()) : datos;
+      for (const item of visibles) {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "boton-secundario";
-        b.textContent = [item.numero,item.titulo,item.marca,item.modelo,item.referencia,item.estado].filter(Boolean).join(" · ");
+        b.textContent = [item.numero,item.titulo,item.marca,item.modelo,item.referencia,item.estado,item.documentacion_pendiente?.trim() ? "Documentación pendiente" : ""].filter(Boolean).join(" · ");
         b.addEventListener("click", () => abrir(item,item.id));
         lista.append(b);
       }
-      if (!datos.length) lista.textContent = "No hay expedientes coincidentes.";
+      if (!visibles.length) lista.textContent = "No hay expedientes coincidentes.";
     } catch (e) { if (turno === secuencia) aviso(e.message); }
   }
   $("lab-nuevo").addEventListener("click", () => abrir());
   $("lab-cancelar").addEventListener("click", () => $("lab-form").classList.add("oculto"));
   $("lab-q").addEventListener("input", buscar);
+  $("lab-pendientes").addEventListener("change", buscar);
   for (const id of ["btn-laboratorio","logo-laboratorio"]) $(id).addEventListener("click", buscar);
   $("lab-form").addEventListener("submit", async e => {
     e.preventDefault();
