@@ -14,6 +14,8 @@ import sqlite3
 import unicodedata
 from flask import Flask, render_template, request, jsonify, send_from_directory, abort, render_template_string
 
+import laboratorio as lab
+
 app = Flask(__name__)
 app.json.ensure_ascii = False
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
@@ -747,8 +749,36 @@ def crear_cita():
     return jsonify(dict(fila)), 201
 
 
+@app.get("/api/laboratorio/expedientes")
+def lab_listar():
+    with conexion() as db:
+        return jsonify(lab.buscar(db, request.args.get("q", "")[:300]))
+
+
+@app.post("/api/laboratorio/expedientes")
+def lab_crear():
+    try:
+        with conexion() as db:
+            return jsonify(lab.guardar(db, request.get_json(silent=True))), 201
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+
+
+@app.put("/api/laboratorio/expedientes/<int:expediente_id>")
+def lab_editar(expediente_id):
+    try:
+        with conexion() as db:
+            return jsonify(lab.guardar(db, request.get_json(silent=True), expediente_id))
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except LookupError as exc:
+        return jsonify({"error": str(exc)}), 404
+
+
 # La creación inicial es idempotente y nunca sobrescribe tablas existentes.
 inicializar()
+with conexion() as db:
+    lab.inicializar_laboratorio(db)
 
 if __name__ == "__main__":
     # V0.6: solo en el propio PC; todavía sin autenticación para iPad.
