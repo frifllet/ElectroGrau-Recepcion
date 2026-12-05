@@ -394,6 +394,7 @@
         </div>
         <label for="lab-q">Buscar en biblioteca propia</label>
         <input id="lab-q" placeholder="BMW 525d E60, Bosch, EEPROM, DTC...">
+        <label><input type="checkbox" id="lab-pendientes"> Solo expedientes con documentación pendiente</label>
         <p id="lab-aviso" class="mensaje" role="status"></p>
         <div id="lab-lista" class="intervenciones-lista"></div>
         <form id="lab-form" class="oculto">
@@ -438,6 +439,6 @@
   </main>
 
   <script src="{{ url_for('static', filename='js/app.js') }}?v=123"></script>
-  <script src="{{ url_for('static', filename='js/laboratorio.js') }}?v=1"></script>
+  <script src="{{ url_for('static', filename='js/laboratorio.js') }}?v=2"></script>
 </body>
 </html>
