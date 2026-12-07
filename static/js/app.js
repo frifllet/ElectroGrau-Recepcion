@@ -550,6 +550,7 @@ function marcarOrigenOrden() {
 }
 function mostrarDetalleOrden(datos) {
   const o=datos.orden;
+  if(el("orden-valoracion"))el("orden-valoracion").href="/economia?orden="+o.id;
   if(ordenActualId!==o.id){
     colaAdjuntos=[];
     ordenDelSelector=null;

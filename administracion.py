@@ -73,6 +73,25 @@ def _estado_tarea():
         return {"estado":"No se pudo consultar","registrada":None}
 
 
+def revalidar(db, datos):
+    clave = datos.get("clave_admin")
+    if not isinstance(clave,str) or not clave or len(clave)>256:
+        return jsonify(error="Introduce tu contraseña de administrador."),400
+    usuario = db.execute("SELECT clave FROM seg_usuarios WHERE id=? AND activo=1 AND perfil='administrador'",
+                         (g.usuario["id"],)).fetchone()
+    ahora = int(time.time())
+    llave = f"revalidar:{g.usuario['id']}"
+    db.execute("DELETE FROM seg_intentos WHERE clave=? AND inicio<=?",(llave,ahora-current_app.config["SEG_VENTANA"]))
+    intentos = db.execute("SELECT fallos FROM seg_intentos WHERE clave=?",(llave,)).fetchone()
+    if intentos and intentos[0]>=current_app.config["SEG_INTENTOS"]:
+        return jsonify(error="Demasiados intentos de confirmación. Inténtalo más tarde."),429
+    if not usuario or not check_password_hash(usuario["clave"],clave):
+        db.execute("""INSERT INTO seg_intentos VALUES (?,?,1)
+                    ON CONFLICT(clave) DO UPDATE SET fallos=fallos+1""",(llave,ahora))
+        _registrar(db,"revalidacion_fallida","usuarios",g.usuario["id"])
+        return jsonify(error="La contraseña de administrador no es correcta."),403
+    db.execute("DELETE FROM seg_intentos WHERE clave=?",(llave,))
+
 def configurar(app, conexion, destino_copias, raiz_lab, ruta_clave):
     admin = Blueprint("administracion",__name__)
 
@@ -86,25 +105,6 @@ def configurar(app, conexion, destino_copias, raiz_lab, ruta_clave):
 
     def obtener_clave(destino):
         return copias.cargar_clave(ruta_clave(),destino)
-
-    def revalidar(db, datos):
-        clave = datos.get("clave_admin")
-        if not isinstance(clave,str) or not clave or len(clave)>256:
-            return jsonify(error="Introduce tu contraseña de administrador."),400
-        usuario = db.execute("SELECT clave FROM seg_usuarios WHERE id=? AND activo=1 AND perfil='administrador'",
-                             (g.usuario["id"],)).fetchone()
-        ahora = int(time.time())
-        llave = f"revalidar:{g.usuario['id']}"
-        db.execute("DELETE FROM seg_intentos WHERE clave=? AND inicio<=?",(llave,ahora-app.config["SEG_VENTANA"]))
-        intentos = db.execute("SELECT fallos FROM seg_intentos WHERE clave=?",(llave,)).fetchone()
-        if intentos and intentos[0]>=app.config["SEG_INTENTOS"]:
-            return jsonify(error="Demasiados intentos de confirmación. Inténtalo más tarde."),429
-        if not usuario or not check_password_hash(usuario["clave"],clave):
-            db.execute("""INSERT INTO seg_intentos VALUES (?,?,1)
-                        ON CONFLICT(clave) DO UPDATE SET fallos=fallos+1""",(llave,ahora))
-            _registrar(db,"revalidacion_fallida","usuarios",g.usuario["id"])
-            return jsonify(error="La contraseña de administrador no es correcta."),403
-        db.execute("DELETE FROM seg_intentos WHERE clave=?",(llave,))
 
     @admin.get("/administracion")
     def panel():

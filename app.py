@@ -22,9 +22,10 @@ import respaldos
 import seguridad
 import administracion
 import copias_cifradas
+import economia
 
 app = Flask(__name__)
-app.config["VERSION"] = "V0.14.0"
+app.config["VERSION"] = "V0.15.0"
 app.json.ensure_ascii = False
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 app.config.setdefault("DATABASE", str(Path(__file__).resolve().parent / "instance" / "electrograu_demo.sqlite3"))
@@ -186,6 +187,7 @@ def inicializar():
                 db.execute(f"ALTER TABLE citas ADD COLUMN {campo} INTEGER REFERENCES {tabla}(id)")
         lab.inicializar_laboratorio(db)
         seguridad.inicializar(db)
+        economia.inicializar(db)
 
 
 def limpio(valor, limite):
@@ -209,7 +211,9 @@ def orden_publica(row):
 
 @app.get("/")
 def inicio():
-    return render_template("index.html")
+    with closing(conexion()) as db:
+        permisos_economicos=economia.acceso(db,seguridad.usuario_actual())
+    return render_template("index.html",permisos_economicos=permisos_economicos)
 
 
 @app.get("/api/resumen")
@@ -1181,6 +1185,7 @@ def ruta_clave_copias():
 
 
 administracion.configurar(app,conexion,destino_copias,raiz_lab,ruta_clave_copias)
+economia.configurar(app,conexion)
 
 
 @app.cli.command("seguridad-preparar")

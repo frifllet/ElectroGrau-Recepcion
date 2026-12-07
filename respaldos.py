@@ -11,7 +11,7 @@ from uuid import uuid4
 
 
 NOMBRE_SQLITE = "electrograu.sqlite3"
-CARPETAS = ("adjuntos_demo", "laboratorio_archivos")
+CARPETAS = ("adjuntos_demo", "laboratorio_archivos", "economia_archivos")
 
 
 def _inventario(raiz):
@@ -34,6 +34,8 @@ def _verificar_sqlite(raiz):
         for tabla, carpeta, consulta in (
             ("adjuntos", CARPETAS[0], "SELECT archivo FROM adjuntos"),
             ("lab_archivos", CARPETAS[1], "SELECT ruta,miniatura FROM lab_archivos"),
+            ("eco_liquidaciones", CARPETAS[2], "SELECT archivo FROM eco_liquidaciones"),
+            ("eco_gastos", CARPETAS[2], "SELECT archivo FROM eco_gastos"),
         ):
             if tabla not in tablas:
                 continue
@@ -55,7 +57,8 @@ def verificar(raiz):
 
 def copiar(base, almacen_lab, destino, prefijo="copia"):
     base, almacen_lab, destino = (Path(p).resolve() for p in (base, almacen_lab, destino))
-    carpetas = {CARPETAS[0]: base.parent / CARPETAS[0], CARPETAS[1]: almacen_lab}
+    carpetas = {CARPETAS[0]: base.parent / CARPETAS[0], CARPETAS[1]: almacen_lab,
+                CARPETAS[2]:base.parent / CARPETAS[2]}
     if not base.is_file():
         raise ValueError("La base SQLite de origen no existe.")
     if any(destino.is_relative_to(ruta) or ruta.is_relative_to(destino) for ruta in carpetas.values()):

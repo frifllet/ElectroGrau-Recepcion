@@ -345,6 +345,10 @@ select,input:is([type=date],[type=time],[type=datetime-local],[type=month],[type
 .salir-sesion button{margin:0;white-space:nowrap}
 .admin-acceso{display:flex;justify-content:flex-end;margin-bottom:12px}
 .admin-acceso a{margin:0;text-decoration:none}
+.panel-economia fieldset{border:1px solid #53666a;border-radius:8px;min-width:0}
+.panel-economia input[type=checkbox]{display:inline-block;width:auto;min-height:0;margin-inline-end:8px}
+.panel-economia a.boton-secundario{text-decoration:none;display:inline-block}
+.panel-economia output{display:block;color:var(--lima);margin:8px 0}
 .admin-lista{max-height:24rem;overflow:auto;overflow-wrap:anywhere}
 #admin-diagnostico,#admin-rutas,#admin-resumen-copias{overflow-wrap:anywhere}
 #admin-aviso:empty{display:none}

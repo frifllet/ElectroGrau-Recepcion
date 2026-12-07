@@ -37,6 +37,7 @@
   <main class="contenedor">
     <section id="inicio-panel" class="pantalla-inicio" aria-label="Panel principal">
       {% if usuario.perfil == 'administrador' %}<div class="admin-acceso"><a class="boton-secundario" href="{{ url_for('administracion.panel') }}">Administración y seguridad</a></div>{% endif %}
+      {% if permisos_economicos %}<div class="admin-acceso"><a class="boton-principal" href="{{ url_for('economia.portada') }}">Gestión económica</a></div>{% endif %}
       <div class="cuatro-accesos">
         <button id="btn-vehiculo" class="gran-boton vehiculo{% if not recepcion %} oculto{% endif %}" type="button">
           <span class="detalle-angulo"></span><span class="fotografia"></span>
@@ -288,6 +289,7 @@
         <button type="button" class="tab-trabajo" data-tab="diario">Seguimiento</button>
         <button type="button" class="tab-trabajo" data-tab="archivos">Archivos</button>
         <button type="button" class="tab-trabajo{% if not recepcion %} oculto{% endif %}" data-tab="cierre">Cierre</button>
+          {% if permisos_economicos and 'valoracion' in permisos_economicos %}<a id="orden-valoracion" class="boton-secundario" href="{{ url_for('economia.portada') }}">Valoración económica</a>{% endif %}
       </nav>
       <div id="tab-entrada" class="panel-tab-trabajo">
         <p id="orden-firma-estado" class="secundario"></p>
@@ -562,7 +564,7 @@
     </section>
   </main>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=133"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=134"></script>
   <script src="{{ url_for('static', filename='js/laboratorio.js') }}?v=7"></script>
 </body>
 </html>

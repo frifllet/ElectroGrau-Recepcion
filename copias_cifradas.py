@@ -103,7 +103,7 @@ def restaurar(origen, destino, clave, trabajo_local):
 
 def copiar(base, almacen_lab, destino, clave, prefijo="copia"):
     base, almacen_lab, destino = (Path(p).resolve() for p in (base,almacen_lab,destino))
-    for activo in (base.parent / "adjuntos_demo",almacen_lab):
+    for activo in (base.parent / "adjuntos_demo",almacen_lab,base.parent / "economia_archivos"):
         if destino.is_relative_to(activo) or activo.is_relative_to(destino):
             raise ValueError("El destino debe estar separado de los almacenes activos.")
     destino.mkdir(parents=True,exist_ok=True)
