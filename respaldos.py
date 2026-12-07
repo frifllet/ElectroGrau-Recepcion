@@ -36,6 +36,7 @@ def _verificar_sqlite(raiz):
             ("lab_archivos", CARPETAS[1], "SELECT ruta,miniatura FROM lab_archivos"),
             ("eco_liquidaciones", CARPETAS[2], "SELECT archivo FROM eco_liquidaciones"),
             ("eco_gastos", CARPETAS[2], "SELECT archivo FROM eco_gastos"),
+            ("cmp_documentos", CARPETAS[2], "SELECT archivo FROM cmp_documentos"),
         ):
             if tabla not in tablas:
                 continue
