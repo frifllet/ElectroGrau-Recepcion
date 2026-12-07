@@ -72,7 +72,8 @@ def test_agenda_editar_mover_cancelar_y_eliminar(cliente_api):
                "estado": "Confirmada"}
     for _ in range(2):
         guardada = cliente_api.put(ruta, json={**cambios,"revision":0})
-        assert guardada.status_code == 200 and guardada.json == {"id": original["id"], **cambios, "revision": 1}
+        assert guardada.status_code == 200 and guardada.json == {"id": original["id"], **cambios, "revision": 1,
+                                                              "cliente_id":None,"objeto_id":None,"orden_id":None}
     assert cliente_api.get(coleccion, query_string={"fecha": original["fecha"]}).json == []
     assert cliente_api.get(coleccion, query_string={"fecha": cambios["fecha"]}).json == [guardada.json]
     for invalido in ({"estado": "Inventada"}, {"hora": "16:30xyz"}, {"fecha": "2027-02-31"}, {"nombre": " "}):
@@ -98,7 +99,7 @@ def test_agenda_migra_citas_de_version_anterior(cliente_api):
     cita, = cliente_api.get("/api/agenda?fecha=2027-02-05").json
     assert cita == {"id": 7, "fecha": "2027-02-05", "hora": "9:00", "nombre": "Taller antiguo",
                     "concepto": "Trabajo original", "vehiculo": "", "observaciones": "", "estado": "Programada",
-                    "revision": 0}
+                    "revision": 0,"cliente_id":None,"objeto_id":None,"orden_id":None}
     guardada = cliente_api.put("/api/agenda/7", json={"observaciones": "Nueva nota","revision":0}).json
     assert guardada == {**cita, "hora": "09:00", "observaciones": "Nueva nota", "revision": 1}
 
@@ -160,6 +161,26 @@ def test_agenda_intervalo_inclusivo_cronologico(cliente_api):
     assert cliente_api.get("/api/agenda?desde=2027-02-01&hasta=2027-03-14").status_code == 200
     assert cliente_api.get("/api/agenda?desde=2027-02-01&hasta=2027-03-15").status_code == 400
     assert cliente_api.get("/api/agenda?desde=2027-02-08&hasta=2027-02-01").status_code == 400
+
+
+def test_agenda_vincula_modulo_y_convierte_una_sola_vez(cliente_api):
+    clientes=[cliente_api.post("/api/clientes",json={"nombre":f"Taller ficticio {n}"}).json for n in range(2)]
+    primero, otro=clientes
+    modulo=cliente_api.post(f"/api/clientes/{primero['id']}/objetos",
+                            json={"tipo":"modulo","identificador":"ECU-PRUEBA"}).json
+    datos={"fecha":"2027-07-14","hora":"09:00","nombre":"Taller ficticio","concepto":"Diagnosis",
+           "cliente_id":primero["id"],"objeto_id":modulo["id"]}
+    assert cliente_api.post("/api/agenda",json={**datos,"cliente_id":otro["id"]}).status_code==400
+    cita=cliente_api.post("/api/agenda",json=datos).json
+    url=f"/api/agenda/{cita['id']}/orden"
+    creada=cliente_api.post(url,json={"revision":0})
+    assert creada.status_code==201
+    orden=creada.json
+    assert orden["objeto_id"]==modulo["id"] and orden["cliente_id"]==primero["id"]
+    assert cliente_api.post(url,json={"revision":0}).json["id"]==orden["id"]
+    assert len(cliente_api.get("/api/ordenes").json)==1
+    assert cliente_api.get("/api/agenda?fecha=2027-07-14").json[0]["orden_id"]==orden["id"]
+    assert cliente_api.put(f"/api/agenda/{cita['id']}",json={"revision":1,"orden_id":None}).status_code==409
 
 
 def test_rechazar_entradas_invalidas(cliente_api):

@@ -62,7 +62,7 @@ def test_plazo_y_bloqueo_manual(cliente_api):
     assert 'data-inactividad="900"' in segundo.get("/").text
     assert segundo.post("/bloquear",data={"csrf":csrf}).status_code==302
     assert segundo.get("/api/agenda?fecha=2027-02-05").status_code==401
-    assert cliente_api.get("/api/admin/estado").json["version"]=="V0.13.1"
+    assert cliente_api.get("/api/admin/estado").json["version"]==modulo.app.config["VERSION"]
 
 
 def test_copia_cifrada_panel_restaura_y_rechaza_manipulacion(cliente_api, preparar_app, tmp_path, monkeypatch):

@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
   <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/electrograu-v1-180.png') }}">
   <link rel="manifest" href="{{ url_for('static', filename='electrograu.webmanifest') }}?v=1">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=133">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=134">
 </head>
 <body data-inactividad="{{ plazo_sesion }}" data-perfil="{{ usuario.perfil }}">
   {% set recepcion = usuario.perfil in ('administrador','recepcion') %}
@@ -36,6 +36,7 @@
 
   <main class="contenedor">
     <section id="inicio-panel" class="pantalla-inicio" aria-label="Panel principal">
+      {% if usuario.perfil == 'administrador' %}<div class="admin-acceso"><a class="boton-secundario" href="{{ url_for('administracion.panel') }}">Administración y seguridad</a></div>{% endif %}
       <div class="cuatro-accesos">
         <button id="btn-vehiculo" class="gran-boton vehiculo{% if not recepcion %} oculto{% endif %}" type="button">
           <span class="detalle-angulo"></span><span class="fotografia"></span>
@@ -63,7 +64,6 @@
         </button>
       </div>
       <div class="acceso-laboratorio{% if not laboratorio %} oculto{% endif %}"><button id="btn-laboratorio" type="button" class="boton-lab" title="Biblioteca y procedimientos internos">⌁ <span>Laboratorio técnico</span><span aria-hidden="true">→</span></button></div>
-      {% if usuario.perfil == 'administrador' %}<div class="acceso-laboratorio"><a class="enlace-adjunto" href="{{ url_for('administracion.panel') }}">Administración y seguridad</a></div>{% endif %}
       <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción {{ config.VERSION }} · SQLite local de prueba · No introducir datos reales</p>
     </section>
 
@@ -509,6 +509,12 @@
             <label for="agenda-fecha-cita">Fecha de la cita</label><input type="date" id="agenda-fecha-cita" required>
             <label for="agenda-hora">Hora</label><input type="time" id="agenda-hora" value="09:00" required>
             <label for="agenda-nombre">Cliente / taller</label><input id="agenda-nombre" maxlength="120" required>
+            <label for="agenda-cliente-vinculado">Vincular cliente existente</label>
+            <select id="agenda-cliente-vinculado"><option value="">Sin vínculo</option></select>
+            <label for="agenda-objeto-vinculado">Vehículo o módulo registrado</label>
+            <select id="agenda-objeto-vinculado"><option value="">Sin vínculo</option></select>
+            <label for="agenda-orden-vinculada">Orden de trabajo existente</label>
+            <select id="agenda-orden-vinculada"><option value="">Sin vínculo</option></select>
             <label for="agenda-vehiculo">Vehículo</label><input id="agenda-vehiculo" maxlength="180">
             <label for="agenda-concepto">Descripción del trabajo previsto</label><input id="agenda-concepto" maxlength="180" required>
             <label for="agenda-observaciones">Observaciones</label><textarea id="agenda-observaciones" maxlength="2000" rows="3"></textarea>
@@ -519,6 +525,8 @@
               <button id="agenda-salir-edicion" class="boton-secundario oculto" type="button">Salir de edición</button>
               <button id="agenda-cancelar-cita" class="boton-secundario oculto" type="button">Cancelar cita</button>
               <button id="agenda-eliminar-cita" class="boton-secundario oculto" type="button">Eliminar cita</button>
+              <button id="agenda-abrir-orden" class="boton-secundario oculto" type="button">Abrir orden</button>
+              <button id="agenda-crear-orden" class="boton-secundario oculto" type="button">Crear orden desde cita</button>
             </div>
           </form>
           <p id="agenda-mensaje" role="status" aria-live="polite"></p>
@@ -554,7 +562,7 @@
     </section>
   </main>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=132"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=133"></script>
   <script src="{{ url_for('static', filename='js/laboratorio.js') }}?v=7"></script>
 </body>
 </html>

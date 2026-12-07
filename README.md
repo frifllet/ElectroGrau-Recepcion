@@ -131,6 +131,10 @@ La prueba de iPad requiere configuración posterior segura: no exponer Flask ni 
 - Para un uso real todavía faltan HTTPS, acceso por roles, protección CSRF, validación de identidad y representación, entrega al cliente de resguardo legal, validación de documentos, privacidad real y política de conservación, copias verificadas y procedimientos RGPD. NO utilizar datos personales reales ni exponer el servidor Flask al iPad o Internet.
 
 
+## V0.14.0 · Agenda y órdenes de trabajo
+
+Las citas pueden conservar sus campos libres y vincularse a un cliente y a su vehículo, módulo u orden. Desde una cita guardada con cliente y objeto se puede crear una orden una sola vez; una cita cancelada debe reactivarse antes. La migración añade vínculos opcionales tras el respaldo verificado de `seguridad-preparar`.
+
 ## V0.13.1 · Administración y seguridad operativa
 
 El panel para administradores integra usuarios, copias cifradas, auditoría, seguridad, almacenamiento y diagnóstico. Consulta la [guía de clave, recuperación y tarea diaria](docs/seguridad.md).

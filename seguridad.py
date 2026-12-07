@@ -19,7 +19,7 @@ ORDENES = {"listar_ordenes", "detalle_orden", "actualizar_orden", "resguardo_dem
            "crear_intervencion", "buscar_experiencia", "subir_adjunto", "descargar_adjunto"}
 RECEPCION = {"listar_clientes", "buscar", "alta_cliente", "detalle_cliente", "modificar_cliente",
              "objetos_cliente", "crear_objeto_cliente", "detalle_objeto", "alta_orden", "firmar_recepcion_demo",
-             "registrar_entrega", "listar_citas", "guardar_cita", "eliminar_cita"}
+             "registrar_entrega", "listar_citas", "guardar_cita", "eliminar_cita", "vinculos_agenda", "convertir_cita"}
 LABORATORIO = {"lab_listar", "lab_crear", "lab_editar", "adjuntos_lab.lab_configuracion",
                "adjuntos_lab.lab_adjuntos", "adjuntos_lab.lab_editar_adjunto", "adjuntos_lab.lab_eliminar",
                "adjuntos_lab.lab_descargar_adjunto", "adjuntos_lab.lab_importar_zip"}

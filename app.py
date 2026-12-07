@@ -24,7 +24,7 @@ import administracion
 import copias_cifradas
 
 app = Flask(__name__)
-app.config["VERSION"] = "V0.13.1"
+app.config["VERSION"] = "V0.14.0"
 app.json.ensure_ascii = False
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 app.config.setdefault("DATABASE", str(Path(__file__).resolve().parent / "instance" / "electrograu_demo.sqlite3"))
@@ -181,6 +181,9 @@ def inicializar():
             db.execute("ALTER TABLE citas ADD COLUMN estado TEXT NOT NULL DEFAULT 'Programada'")
         if "revision" not in columnas_citas:
             db.execute("ALTER TABLE citas ADD COLUMN revision INTEGER NOT NULL DEFAULT 0")
+        for campo,tabla in (("cliente_id","clientes"),("objeto_id","objetos"),("orden_id","ordenes")):
+            if campo not in columnas_citas:
+                db.execute(f"ALTER TABLE citas ADD COLUMN {campo} INTEGER REFERENCES {tabla}(id)")
         lab.inicializar_laboratorio(db)
         seguridad.inicializar(db)
 
@@ -501,8 +504,6 @@ def alta_orden():
         cliente = db.execute("SELECT * FROM clientes WHERE id=?", (cliente_id,)).fetchone()
         if not cliente:
             return jsonify({"error": "Cliente no encontrado."}), 404
-        fecha = datetime.now().strftime("%d/%m/%Y %H:%M")
-        anio = datetime.now().year
         db.execute("BEGIN IMMEDIATE")
         if objeto_id:
             item = db.execute(
@@ -520,21 +521,23 @@ def alta_orden():
             except ValueError as e:
                 return jsonify({"error": str(e)}), 400
             referencia = campos["identificador"] or campos["vin"] or campos["serie"]
-        num = db.execute(
-            "SELECT COALESCE(MAX(CAST(SUBSTR(numero, 9) AS INTEGER)),0)+1 "
-            "FROM ordenes WHERE numero LIKE ?", (f"OT-{anio}-%",)).fetchone()[0]
-        numero = f"OT-{anio}-{num:04d}"
-        cur = db.execute("""INSERT INTO ordenes
-            (numero,cliente_id,cliente_nombre,cliente_nif,tipo,referencia,descripcion,estado,fecha,objeto_id)
-            VALUES (?,?,?,?,?,?,?,?,?,?)""",
-            (numero, cliente_id, cliente["nombre"], cliente["nif"],
-             tipo, referencia, descripcion, "Recibido", fecha, objeto_id))
-        orden = db.execute("SELECT * FROM ordenes WHERE id=?", (cur.lastrowid,)).fetchone()
-        db.execute(
-            "INSERT INTO historial_ordenes(orden_id,fecha,accion,detalle) VALUES(?,?,?,?)",
-            (orden["id"], datetime.now().strftime("%d/%m/%Y %H:%M:%S"),
-             "Creación", "Orden recibida"))
+        orden = insertar_orden(db,cliente,tipo,referencia,descripcion,objeto_id)
     return jsonify(orden_publica(orden)), 201
+
+
+def insertar_orden(db, cliente, tipo, referencia, descripcion, objeto_id):
+    ahora = datetime.now()
+    prefijo = f"OT-{ahora.year}-"
+    num = db.execute("SELECT COALESCE(MAX(CAST(SUBSTR(numero,9) AS INTEGER)),0)+1 FROM ordenes WHERE numero LIKE ?",
+                     (prefijo+"%",)).fetchone()[0]
+    cur = db.execute("""INSERT INTO ordenes
+        (numero,cliente_id,cliente_nombre,cliente_nif,tipo,referencia,descripcion,estado,fecha,objeto_id)
+        VALUES (?,?,?,?,?,?,?,?,?,?)""",
+        (prefijo+f"{num:04d}",cliente["id"],cliente["nombre"],cliente["nif"],tipo,referencia,
+         descripcion,"Recibido",ahora.strftime("%d/%m/%Y %H:%M"),objeto_id))
+    db.execute("INSERT INTO historial_ordenes(orden_id,fecha,accion,detalle) VALUES(?,?,?,?)",
+               (cur.lastrowid,ahora.strftime("%d/%m/%Y %H:%M:%S"),"Creación","Orden recibida"))
+    return db.execute("SELECT * FROM ordenes WHERE id=?",(cur.lastrowid,)).fetchone()
 
 
 
@@ -833,7 +836,66 @@ def listar_citas():
 
 ESTADOS_CITA = {"Programada", "Confirmada", "Completada", "Cancelada"}
 ESTADOS_CITA_ACTIVA = {"Programada", "Confirmada"}
-_CAMPOS_CITA = ("fecha", "hora", "nombre", "concepto", "vehiculo", "observaciones", "estado")
+_CAMPOS_CITA = ("fecha", "hora", "nombre", "concepto", "vehiculo", "observaciones", "estado",
+                "cliente_id","objeto_id","orden_id")
+
+
+def vinculos_cita(db, datos):
+    ids = []
+    for campo in _CAMPOS_CITA[-3:]:
+        identificador = datos.get(campo)
+        if identificador in ("",None):
+            ids.append(None)
+        elif type(identificador) is int and 0<identificador<2**63:
+            ids.append(identificador)
+        else:
+            raise ValueError("Identificador de cita no válido.")
+    cliente,objeto,orden = ids
+    for tabla,id_ in (("clientes",cliente),("objetos",objeto),("ordenes",orden)):
+        if id_ is None:
+            continue
+        fila=db.execute(f"SELECT * FROM {tabla} WHERE id=?",(id_,)).fetchone()
+        if fila is None or tabla!="clientes" and fila["cliente_id"]!=cliente:
+            raise ValueError("El cliente, el vehículo o módulo y la orden deben corresponder entre sí.")
+        if tabla=="ordenes" and objeto is not None and fila["objeto_id"]!=objeto:
+            raise ValueError("La orden no corresponde al vehículo o módulo seleccionado.")
+    return tuple(ids)
+
+
+@app.get("/api/agenda/vinculos")
+def vinculos_agenda():
+    cliente = request.args.get("cliente_id",type=int)
+    with conexion() as db:
+        if cliente is None:
+            return jsonify(clientes=[dict(x) for x in db.execute("SELECT id,nombre FROM clientes ORDER BY nombre,id")])
+        return jsonify(objetos=[dict(x) for x in db.execute(
+            "SELECT id,tipo,marca,modelo,identificador,serie FROM objetos WHERE cliente_id=? ORDER BY id",(cliente,))],
+            ordenes=[dict(x) for x in db.execute(
+            "SELECT id,numero,objeto_id FROM ordenes WHERE cliente_id=? ORDER BY id DESC",(cliente,))])
+
+
+@app.post("/api/agenda/<int:cita_id>/orden")
+def convertir_cita(cita_id):
+    datos=request.get_json(silent=True) or {}
+    with conexion() as db:
+        db.execute("BEGIN IMMEDIATE")
+        cita=db.execute("SELECT * FROM citas WHERE id=?",(cita_id,)).fetchone()
+        if not cita:
+            return jsonify(error="Cita no encontrada."),404
+        if cita["orden_id"]:
+            existente=db.execute("SELECT * FROM ordenes WHERE id=?",(cita["orden_id"],)).fetchone()
+            return jsonify(orden_publica(existente))
+        if not isinstance(datos,dict) or type(datos.get("revision")) is not int or datos["revision"]!=cita["revision"]:
+            return jsonify(error="Vuelve a abrir la cita actual antes de convertirla."),409
+        if cita["estado"]=="Cancelada" or not cita["cliente_id"] or not cita["objeto_id"]:
+            return jsonify(error="La cita debe estar activa y tener un cliente y un vehículo o módulo vinculados."),400
+        cliente=db.execute("SELECT * FROM clientes WHERE id=?",(cita["cliente_id"],)).fetchone()
+        objeto=db.execute("SELECT * FROM objetos WHERE id=? AND cliente_id=?",
+                          (cita["objeto_id"],cliente["id"])).fetchone()
+        orden=insertar_orden(db,cliente,objeto["tipo"],objeto["identificador"] or objeto["vin"] or objeto["serie"],
+                             cita["concepto"],objeto["id"])
+        db.execute("UPDATE citas SET orden_id=?,revision=revision+1 WHERE id=?",(orden["id"],cita_id))
+        return jsonify(orden_publica(orden)),201
 
 
 def validar_cita(datos):
@@ -875,9 +937,12 @@ def guardar_cita(cita_id=None):
             actual = db.execute("SELECT * FROM citas WHERE id=?", (cita_id,)).fetchone()
             if cita_id is not None and actual is None:
                 return jsonify(error="La cita ya no está disponible.", codigo="cita_cambiada"), 404
-            valores = validar_cita((dict(actual) if actual else {}) | datos)
+            propuesta=(dict(actual) if actual else {}) | datos
+            if actual and actual["orden_id"] and any(propuesta[k]!=actual[k] for k in _CAMPOS_CITA[-3:]):
+                return jsonify(error="Los vínculos de una cita con orden existente se conservan."),409
+            valores = validar_cita(propuesta) + vinculos_cita(db,propuesta)
             if clave is not None:
-                huella = sha256(json.dumps(valores).encode()).hexdigest()
+                huella = sha256(json.dumps(valores if any(valores[-3:]) else valores[:-3]).encode()).hexdigest()
                 intento = db.execute("SELECT * FROM citas_creaciones WHERE clave=?", (clave,)).fetchone()
                 if intento:
                     anterior = db.execute("SELECT * FROM citas WHERE id=?", (intento["cita_id"],)).fetchone()
@@ -889,7 +954,8 @@ def guardar_cita(cita_id=None):
             if actual and revision is not None and revision != actual["revision"]:
                 return jsonify(error="Otro dispositivo ha cambiado esta cita. Revisa la versión actual antes de volver a editar.",
                                codigo="cita_cambiada"), 409
-            fecha, hora, *_, estado = valores
+            fecha, hora = valores[:2]
+            estado = valores[6]
             cambia_horario = not actual or (fecha, hora) != (actual["fecha"], actual["hora"]) or actual["estado"] not in ESTADOS_CITA_ACTIVA
             if estado in ESTADOS_CITA_ACTIVA and cambia_horario and datos.get("confirmar_horario") is not True:
                 ocupada = db.execute("""SELECT 1 FROM citas WHERE fecha=? AND (id IS NOT ?)
@@ -900,10 +966,11 @@ def guardar_cita(cita_id=None):
                     return jsonify(error=f"Ya hay otra cita programada a las {hora}.", codigo="horario_ocupado"), 409
             if actual:
                 db.execute("""UPDATE citas SET fecha=?,hora=?,nombre=?,concepto=?,vehiculo=?,observaciones=?,estado=?,
+                              cliente_id=?,objeto_id=?,orden_id=?,
                               revision=revision+1 WHERE id=?""", (*valores, cita_id))
             else:
-                cita_id = db.execute("""INSERT INTO citas(fecha,hora,nombre,concepto,vehiculo,observaciones,estado)
-                                        VALUES (?,?,?,?,?,?,?)""", valores).lastrowid
+                cita_id = db.execute("""INSERT INTO citas(fecha,hora,nombre,concepto,vehiculo,observaciones,estado,
+                                        cliente_id,objeto_id,orden_id) VALUES (?,?,?,?,?,?,?,?,?,?)""", valores).lastrowid
                 if clave is not None:
                     db.execute("INSERT INTO citas_creaciones VALUES (?,?,?)", (clave,huella,cita_id))
             fila = db.execute("SELECT * FROM citas WHERE id=?", (cita_id,)).fetchone()

@@ -343,6 +343,8 @@ select,input:is([type=date],[type=time],[type=datetime-local],[type=month],[type
 .panel-acceso .logo-real{width:100%;height:auto}
 .salir-sesion{margin-inline-start:8px}
 .salir-sesion button{margin:0;white-space:nowrap}
+.admin-acceso{display:flex;justify-content:flex-end;margin-bottom:12px}
+.admin-acceso a{margin:0;text-decoration:none}
 .admin-lista{max-height:24rem;overflow:auto;overflow-wrap:anywhere}
 #admin-diagnostico,#admin-rutas,#admin-resumen-copias{overflow-wrap:anywhere}
 #admin-aviso:empty{display:none}

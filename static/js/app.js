@@ -154,6 +154,7 @@ function abrirAgendaPrincipal(){
   el("agenda-fecha").value = formatoFecha(new Date());
   cambiarVistaAgenda("dia");
   mostrarEditorCita();
+  cargarClientesAgenda();
   cargarAgenda(true);
 }
 function abrirEmpresa(){
@@ -1092,7 +1093,12 @@ const fechaLocalAgenda = fecha => new Date(fecha+"T12:00:00");
 const formatoDiaAgenda = new Intl.DateTimeFormat("es-ES",{weekday:"long",day:"numeric",month:"long"});
 const formatoMesAgenda = new Intl.DateTimeFormat("es-ES",{month:"long",year:"numeric"});
 const botonesVistaAgenda = document.querySelectorAll("[data-vista-agenda]");
-const leerCita = () => Object.fromEntries(Object.entries(camposCita).map(([campo,id]) => [campo,el(id).value]));
+const camposVinculoCita = {cliente_id:"agenda-cliente-vinculado",objeto_id:"agenda-objeto-vinculado",orden_id:"agenda-orden-vinculada"};
+let consultaVinculos = 0;
+const leerCita = () => ({
+  ...Object.fromEntries(Object.entries(camposCita).map(([campo,id]) => [campo,el(id).value])),
+  ...Object.fromEntries(Object.entries(camposVinculoCita).filter(([,id])=>el(id)).map(([campo,id])=>[campo,Number(el(id).value) || null]))
+});
 const citaConCambios = () => datosInicialesCita !== JSON.stringify(leerCita());
 const permitirAbandonarCita = () => !guardandoCita &&
   (!citaConCambios() || window.confirm("Hay cambios sin guardar en la cita. ¿Quieres descartarlos?"));
@@ -1179,7 +1185,81 @@ function mostrarEditorCita(cita = null) {
   el("agenda-eliminar-cita").classList.toggle("oculto", !cita);
   datosInicialesCita = JSON.stringify(leerCita());
   intentoCreacionCita = null;
+  if (el("agenda-cliente-vinculado")) {
+    const cliente=el("agenda-cliente-vinculado");
+    if(cita?.cliente_id && ![...cliente.options].some(o=>Number(o.value)===cita.cliente_id)){
+      cliente.add(new Option(cita.nombre,cita.cliente_id));
+    }
+    cliente.value = cita?.cliente_id || "";
+    el("agenda-objeto-vinculado").replaceChildren(new Option("Sin vínculo",""));
+    el("agenda-orden-vinculada").replaceChildren(new Option("Sin vínculo",""));
+    el("agenda-abrir-orden").classList.toggle("oculto",!cita?.orden_id);
+    el("agenda-crear-orden").classList.toggle("oculto",!cita?.objeto_id || Boolean(cita.orden_id) || cita.estado==="Cancelada");
+    for (const id of Object.values(camposVinculoCita)) el(id).disabled=Boolean(cita?.orden_id);
+    datosInicialesCita = JSON.stringify(leerCita());
+    cargarVinculosAgenda(cita);
+  }
 }
+
+async function cargarClientesAgenda() {
+  const selector=el("agenda-cliente-vinculado");
+  if (!selector) return;
+  try {
+    const {clientes}=await solicitar("/api/agenda/vinculos");
+    const previo=selector.value;
+    selector.replaceChildren(new Option("Sin vínculo",""),...clientes.map(c=>new Option(c.nombre,c.id)));
+    selector.value=previo;
+  } catch (e) { el("agenda-mensaje").textContent=e.message; }
+}
+
+async function cargarVinculosAgenda(cita = null) {
+  const turno=++consultaVinculos;
+  const cliente=el("agenda-cliente-vinculado").value;
+  const objetos=el("agenda-objeto-vinculado"), ordenes=el("agenda-orden-vinculada");
+  objetos.replaceChildren(new Option("Sin vínculo",""));
+  ordenes.replaceChildren(new Option("Sin vínculo",""));
+  if (!cliente) return;
+  if (cita?.objeto_id) objetos.add(new Option("Cargando…",cita.objeto_id,true,true));
+  if (cita?.orden_id) ordenes.add(new Option("Cargando…",cita.orden_id,true,true));
+  if (cita) datosInicialesCita=JSON.stringify(leerCita());
+  try {
+    const datos=await solicitar("/api/agenda/vinculos?cliente_id="+cliente);
+    if (turno!==consultaVinculos) return;
+    objetos.replaceChildren(new Option("Sin vínculo",""),...datos.objetos.map(o=>
+      new Option([o.tipo==="vehiculo"?"Vehículo":"Módulo",o.identificador||o.serie,o.marca,o.modelo].filter(Boolean).join(" · "),o.id)));
+    ordenes.replaceChildren(new Option("Sin vínculo",""),...datos.ordenes.map(o=>new Option(o.numero,o.id)));
+    objetos.value=cita?.objeto_id || "";
+    ordenes.value=cita?.orden_id || "";
+  } catch (e) { if(turno===consultaVinculos)el("agenda-mensaje").textContent=e.message; }
+}
+
+el("agenda-cliente-vinculado")?.addEventListener("change",e=>{
+  if(e.target.value)el("agenda-nombre").value=e.target.selectedOptions[0].textContent;
+  cargarVinculosAgenda();
+});
+el("agenda-abrir-orden")?.addEventListener("click",()=>{
+  if(citaEnEdicion?.orden_id && permitirAbandonarCita()) {
+    const id=citaEnEdicion.orden_id;
+    mostrarEditorCita();
+    abrirOrden(id);
+  }
+});
+el("agenda-crear-orden")?.addEventListener("click",async e=>{
+  const cita=citaEnEdicion;
+  if(!cita || guardandoCita) return;
+  if(citaConCambios()){el("agenda-mensaje").textContent="Guarda los cambios de la cita antes de crear la orden.";return;}
+  if(!await confirmarAccionCita("Crear orden desde la",cita))return;
+  const boton=e.currentTarget || el("agenda-crear-orden");
+  boton.disabled=true;
+  try {
+    const orden=await solicitar("/api/agenda/"+cita.id+"/orden",{method:"POST",
+      headers:{"Content-Type":"application/json"},body:JSON.stringify({revision:cita.revision})});
+    mostrarEditorCita();
+    await cargarAgenda(true);
+    await abrirOrden(orden.id);
+  } catch(error) {el("agenda-mensaje").textContent=error.message;}
+  finally {boton.disabled=false;}
+});
 
 function pintarCalendario(fecha, inicio, fin, dias) {
   const calendario = el("agenda-calendario");
@@ -1378,6 +1458,7 @@ async function modificarAgenda(metodo, datos, id, mensajeExito) {
   } finally {
     guardandoCita = false;
     controles.forEach(control => { control.disabled = false; });
+    if(citaEnEdicion?.orden_id)for(const id of Object.values(camposVinculoCita))if(el(id))el(id).disabled=true;
   }
 }
 
