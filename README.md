@@ -131,6 +131,14 @@ La prueba de iPad requiere configuración posterior segura: no exponer Flask ni 
 - Para un uso real todavía faltan HTTPS, acceso por roles, protección CSRF, validación de identidad y representación, entrega al cliente de resguardo legal, validación de documentos, privacidad real y política de conservación, copias verificadas y procedimientos RGPD. NO utilizar datos personales reales ni exponer el servidor Flask al iPad o Internet.
 
 
+## V0.12.7 · Sincronización de Agenda
+
+- La agenda visible consulta las citas cada 15 segundos y al recuperar el foco. La consulta conserva el día, la vista y el borrador abierto. Crear, editar, cancelar o eliminar fuerza una consulta nueva.
+- El navegador reutiliza la clave de un alta si se reintenta el mismo envío. Una coincidencia de fecha y hora con otra cita programada o confirmada exige confirmación. Las ediciones y los borrados se vinculan a la revisión abierta en pantalla; tras un conflicto, conserva el borrador y vuelve a abrir la cita actual antes de volver a guardar.
+- La migración añade una revisión inicial a las citas existentes y una tabla de claves de alta para reconocer reintentos. Antes de activar la versión en un servidor con datos, verifica una copia de SQLite. Valida la migración sobre una base independiente estableciendo `ELECTROGRAU_DATABASE` antes de iniciar Flask o las pruebas.
+- Verificado sobre SQLite aislada con 39 pruebas automatizadas. En Edge de Windows se comprobaron los selectores con ratón y toques emulados, el ciclo completo de las citas, la navegación rápida, el refresco por intervalo y foco con un borrador abierto, los conflictos entre dos clientes y la persistencia tras reiniciar Flask en otro proceso.
+- En iPhone e iPad queda pendiente probar en Safari y desde el icono de inicio la selección táctil de fecha y hora, el formato de 24 horas con los ajustes del dispositivo, la vuelta desde segundo plano con una edición abierta y el aviso al salir o recargar. Los selectores nativos se conservan para que Safari pueda mostrarlos.
+
 ## V0.12.3 · Portada para iPad: seis accesos
 
 - Se mantienen intactos los cuatro accesos originales y se añade una tercera fila: **Agenda y citas** (abre la agenda SQLite existente) y **Control de empresa** (panel informativo y acceso a Estado de trabajos; gastos/proveedores aún en preparación).

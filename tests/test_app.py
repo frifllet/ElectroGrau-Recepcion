@@ -81,24 +81,25 @@ def test_agenda_editar_mover_cancelar_y_eliminar(cliente_api):
                "concepto": "Inspección", "vehiculo": "Vehículo de prueba", "observaciones": "Usar la entrada lateral",
                "estado": "Confirmada"}
     for _ in range(2):
-        guardada = cliente_api.put(ruta, json=cambios)
-        assert guardada.status_code == 200 and guardada.json == {"id": original["id"], **cambios}
+        guardada = cliente_api.put(ruta, json={**cambios,"revision":0})
+        assert guardada.status_code == 200 and guardada.json == {"id": original["id"], **cambios, "revision": 1}
     assert cliente_api.get(coleccion, query_string={"fecha": original["fecha"]}).json == []
     assert cliente_api.get(coleccion, query_string={"fecha": cambios["fecha"]}).json == [guardada.json]
     for invalido in ({"estado": "Inventada"}, {"hora": "16:30xyz"}, {"fecha": "2027-02-31"}, {"nombre": " "}):
-        assert cliente_api.put(ruta, json=invalido).status_code == 400
-    cancelada = cliente_api.put(ruta, json={"estado": "Cancelada"}).json
-    assert cancelada == {**guardada.json, "estado": "Cancelada"}
+        assert cliente_api.put(ruta, json={**invalido,"revision":1}).status_code == 400
+    cancelada = cliente_api.put(ruta, json={"estado": "Cancelada","revision":1}).json
+    assert cancelada == {**guardada.json, "estado": "Cancelada", "revision": 2}
     vecina = cliente_api.post(coleccion, json={**cambios, "nombre": "Otra cita"}).json
-    assert cliente_api.delete(ruta).status_code == 200
+    assert cliente_api.delete(ruta+"?revision=2").status_code == 200
     assert cliente_api.get(coleccion, query_string={"fecha": cambios["fecha"]}).json == [vecina]
-    assert cliente_api.delete(ruta).status_code == 404
-    assert cliente_api.put(ruta, json=cambios).status_code == 404
+    assert cliente_api.delete(ruta+"?revision=2").status_code == 404
+    assert cliente_api.put(ruta, json={**cambios,"revision":2}).status_code == 404
 
 
 def test_agenda_migra_citas_de_version_anterior(cliente_api):
     with modulo.conexion() as db:
         db.execute("DROP TABLE citas")
+        db.execute("DROP TABLE citas_creaciones")
         db.execute("""CREATE TABLE citas (id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL,
                                          hora TEXT NOT NULL, nombre TEXT NOT NULL, concepto TEXT NOT NULL)""")
         db.execute("INSERT INTO citas VALUES (7,'2027-02-05','9:00','Taller antiguo','Trabajo original')")
@@ -106,9 +107,49 @@ def test_agenda_migra_citas_de_version_anterior(cliente_api):
     modulo.inicializar()
     cita, = cliente_api.get("/api/agenda?fecha=2027-02-05").json
     assert cita == {"id": 7, "fecha": "2027-02-05", "hora": "9:00", "nombre": "Taller antiguo",
-                    "concepto": "Trabajo original", "vehiculo": "", "observaciones": "", "estado": "Programada"}
-    guardada = cliente_api.put("/api/agenda/7", json={"observaciones": "Nueva nota"}).json
-    assert guardada == {**cita, "hora": "09:00", "observaciones": "Nueva nota"}
+                    "concepto": "Trabajo original", "vehiculo": "", "observaciones": "", "estado": "Programada",
+                    "revision": 0}
+    guardada = cliente_api.put("/api/agenda/7", json={"observaciones": "Nueva nota","revision":0}).json
+    assert guardada == {**cita, "hora": "09:00", "observaciones": "Nueva nota", "revision": 1}
+
+
+def test_agenda_reintentos_paralelos_y_coincidencia_confirmada(cliente_api):
+    from concurrent.futures import ThreadPoolExecutor
+    ruta = "/api/agenda"
+    datos = {"fecha": "2027-03-19", "hora": "16:30", "nombre": "Taller ficticio", "concepto": "Revisión"}
+    def crear(_):
+        with modulo.app.test_client() as dispositivo:
+            return dispositivo.post(ruta, json=datos, headers={"Idempotency-Key": "misma-pulsacion"})
+    with ThreadPoolExecutor(max_workers=2) as grupo:
+        primero, reintento = grupo.map(crear, range(2))
+    assert sorted([primero.status_code, reintento.status_code]) == [200, 201]
+    assert primero.json == reintento.json
+    otros = {"Idempotency-Key": "otra-pulsacion"}
+    assert cliente_api.post(ruta, json=datos, headers=otros).json["codigo"] == "horario_ocupado"
+    aprobado = cliente_api.post(ruta, json={**datos,"confirmar_horario":True}, headers=otros)
+    assert aprobado.status_code == 201 and aprobado.json["id"] != primero.json["id"]
+    assert cliente_api.post(ruta, json=datos, headers=otros).json == aprobado.json
+    assert cliente_api.delete(f"{ruta}/{aprobado.json['id']}?revision=0").status_code == 200
+    assert cliente_api.post(ruta, json=datos, headers=otros).status_code == 409
+    assert cliente_api.get(ruta, query_string={"fecha":datos["fecha"]}).headers["Cache-Control"] == "no-store"
+    assert cliente_api.get(ruta, query_string={"fecha":datos["fecha"]}).json == [primero.json]
+
+
+def test_agenda_rechaza_edicion_y_borrado_con_revision_antigua(cliente_api):
+    original = cliente_api.post("/api/agenda", json={
+        "fecha":"2027-03-19","hora":"16:30","nombre":"Taller ficticio","concepto":"Revisión",
+    }).json
+    ruta = f"/api/agenda/{original['id']}"
+    assert cliente_api.put(ruta, json={"estado":"Confirmada"}).status_code == 428
+    assert cliente_api.delete(ruta).status_code == 428
+    with modulo.app.test_client() as segundo:
+        actual = segundo.put(ruta, json={"revision":0,"estado":"Confirmada"})
+    assert actual.status_code == 200 and actual.json["revision"] == 1
+    conflicto = cliente_api.put(ruta, json={"revision":0,"observaciones":"Edición antigua"})
+    assert conflicto.status_code == 409 and conflicto.json["codigo"] == "cita_cambiada"
+    assert cliente_api.delete(ruta+"?revision=0").status_code == 409
+    assert cliente_api.put(ruta, json={"revision":0,"estado":"Confirmada"}).json == actual.json
+    assert cliente_api.get("/api/agenda?fecha=2027-03-19").json == [actual.json]
 
 
 def test_agenda_intervalo_inclusivo_cronologico(cliente_api):

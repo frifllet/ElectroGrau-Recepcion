@@ -86,9 +86,15 @@ def inicializar():
             concepto TEXT NOT NULL,
             vehiculo TEXT NOT NULL DEFAULT '',
             observaciones TEXT NOT NULL DEFAULT '',
-            estado TEXT NOT NULL DEFAULT 'Programada'
+            estado TEXT NOT NULL DEFAULT 'Programada',
+            revision INTEGER NOT NULL DEFAULT 0
         );
         CREATE INDEX IF NOT EXISTS idx_citas_fecha ON citas(fecha, hora);
+        CREATE TABLE IF NOT EXISTS citas_creaciones(
+            clave TEXT PRIMARY KEY,
+            huella TEXT NOT NULL,
+            cita_id INTEGER NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS objetos(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             cliente_id INTEGER NOT NULL REFERENCES clientes(id),
@@ -170,6 +176,8 @@ def inicializar():
             db.execute("ALTER TABLE citas ADD COLUMN observaciones TEXT NOT NULL DEFAULT ''")
         if "estado" not in columnas_citas:
             db.execute("ALTER TABLE citas ADD COLUMN estado TEXT NOT NULL DEFAULT 'Programada'")
+        if "revision" not in columnas_citas:
+            db.execute("ALTER TABLE citas ADD COLUMN revision INTEGER NOT NULL DEFAULT 0")
 
 
 def limpio(valor, limite):
@@ -811,10 +819,14 @@ def listar_citas():
                               ORDER BY fecha, CAST(hora AS INTEGER),
                               CAST(substr(hora,instr(hora,':')+1) AS INTEGER), id""",
                            (inicio.isoformat(), fin.isoformat())).fetchall()
-    return jsonify([dict(x) for x in filas])
+    respuesta = jsonify([dict(x) for x in filas])
+    respuesta.headers["Cache-Control"] = "no-store"
+    return respuesta
 
 
 ESTADOS_CITA = {"Programada", "Confirmada", "Completada", "Cancelada"}
+ESTADOS_CITA_ACTIVA = {"Programada", "Confirmada"}
+_CAMPOS_CITA = ("fecha", "hora", "nombre", "concepto", "vehiculo", "observaciones", "estado")
 
 
 def validar_cita(datos):
@@ -842,19 +854,51 @@ def guardar_cita(cita_id=None):
     datos = request.get_json(silent=True)
     if not isinstance(datos, dict):
         return jsonify(error="Datos de cita no válidos."), 400
+    revision = datos.get("revision")
+    if cita_id is not None and "revision" not in datos:
+        return jsonify(error="Recarga la Agenda antes de guardar una cita existente."), 428
+    if "revision" in datos and (type(revision) is not int or revision < 0):
+        return jsonify(error="Revisión de cita no válida."), 400
+    clave = request.headers.get("Idempotency-Key") if cita_id is None else None
+    if clave is not None and (not clave or len(clave) > 80):
+        return jsonify(error="Identificador de guardado no válido."), 400
     try:
         with conexion() as db:
-            if cita_id is None:
-                cur = db.execute("""INSERT INTO citas(fecha,hora,nombre,concepto,vehiculo,observaciones,estado)
-                                    VALUES (?,?,?,?,?,?,?)""", validar_cita(datos))
-                cita_id = cur.lastrowid
+            db.execute("BEGIN IMMEDIATE")
+            actual = db.execute("SELECT * FROM citas WHERE id=?", (cita_id,)).fetchone()
+            if cita_id is not None and actual is None:
+                return jsonify(error="La cita ya no está disponible.", codigo="cita_cambiada"), 404
+            valores = validar_cita((dict(actual) if actual else {}) | datos)
+            if clave is not None:
+                huella = sha256(json.dumps(valores).encode()).hexdigest()
+                intento = db.execute("SELECT * FROM citas_creaciones WHERE clave=?", (clave,)).fetchone()
+                if intento:
+                    anterior = db.execute("SELECT * FROM citas WHERE id=?", (intento["cita_id"],)).fetchone()
+                    if intento["huella"] == huella and anterior:
+                        return jsonify(dict(anterior)), 200
+                    return jsonify(error="Este intento de guardado ya se utilizó.", codigo="cita_cambiada"), 409
+            if actual and tuple(actual[campo] for campo in _CAMPOS_CITA) == valores:
+                return jsonify(dict(actual)), 200
+            if actual and revision is not None and revision != actual["revision"]:
+                return jsonify(error="Otro dispositivo ha cambiado esta cita. Revisa la versión actual antes de volver a editar.",
+                               codigo="cita_cambiada"), 409
+            fecha, hora, *_, estado = valores
+            cambia_horario = not actual or (fecha, hora) != (actual["fecha"], actual["hora"]) or actual["estado"] not in ESTADOS_CITA_ACTIVA
+            if estado in ESTADOS_CITA_ACTIVA and cambia_horario and datos.get("confirmar_horario") is not True:
+                ocupada = db.execute("""SELECT 1 FROM citas WHERE fecha=? AND (id IS NOT ?)
+                    AND estado IN ('Programada','Confirmada')
+                    AND printf('%02d:%02d', CAST(hora AS INTEGER), CAST(substr(hora,instr(hora,':')+1) AS INTEGER))=?
+                    LIMIT 1""", (fecha, cita_id, hora)).fetchone()
+                if ocupada:
+                    return jsonify(error=f"Ya hay otra cita programada a las {hora}.", codigo="horario_ocupado"), 409
+            if actual:
+                db.execute("""UPDATE citas SET fecha=?,hora=?,nombre=?,concepto=?,vehiculo=?,observaciones=?,estado=?,
+                              revision=revision+1 WHERE id=?""", (*valores, cita_id))
             else:
-                db.execute("BEGIN IMMEDIATE")
-                actual = db.execute("SELECT * FROM citas WHERE id=?", (cita_id,)).fetchone()
-                if actual is None:
-                    return jsonify(error="Cita no encontrada."), 404
-                db.execute("""UPDATE citas SET fecha=?,hora=?,nombre=?,concepto=?,vehiculo=?,observaciones=?,estado=?
-                              WHERE id=?""", (*validar_cita(dict(actual) | datos), cita_id))
+                cita_id = db.execute("""INSERT INTO citas(fecha,hora,nombre,concepto,vehiculo,observaciones,estado)
+                                        VALUES (?,?,?,?,?,?,?)""", valores).lastrowid
+                if clave is not None:
+                    db.execute("INSERT INTO citas_creaciones VALUES (?,?,?)", (clave,huella,cita_id))
             fila = db.execute("SELECT * FROM citas WHERE id=?", (cita_id,)).fetchone()
     except ValueError as exc:
         return jsonify(error=str(exc)), 400
@@ -863,9 +907,20 @@ def guardar_cita(cita_id=None):
 
 @app.delete("/api/agenda/<int:cita_id>")
 def eliminar_cita(cita_id):
+    revision = request.args.get("revision")
+    if revision is None:
+        return jsonify(error="Recarga la Agenda antes de eliminar una cita."), 428
+    if not revision.isascii() or not revision.isdecimal() or len(revision)>18:
+        return jsonify(error="Revisión de cita no válida."), 400
     with conexion() as db:
-        if not db.execute("DELETE FROM citas WHERE id=?", (cita_id,)).rowcount:
-            return jsonify(error="Cita no encontrada."), 404
+        db.execute("BEGIN IMMEDIATE")
+        actual = db.execute("SELECT revision FROM citas WHERE id=?", (cita_id,)).fetchone()
+        if actual is None:
+            return jsonify(error="La cita ya no está disponible.", codigo="cita_cambiada"), 404
+        if revision is not None and int(revision) != actual["revision"]:
+            return jsonify(error="Otro dispositivo ha cambiado esta cita. Revisa la versión actual antes de eliminarla.",
+                           codigo="cita_cambiada"), 409
+        db.execute("DELETE FROM citas WHERE id=?", (cita_id,))
     return jsonify(id=cita_id)
 
 

@@ -50,11 +50,16 @@ document.addEventListener("click", e => {
 async function solicitar(ruta, opciones) {
   const respuesta = await fetch(ruta, opciones);
   const datos = await respuesta.json();
-  if (!respuesta.ok) throw new Error(datos.error || "Se ha producido un error.");
+  if (!respuesta.ok) {
+    const error = new Error(datos.error || "Se ha producido un error.");
+    error.codigo = datos.codigo;
+    throw error;
+  }
   return datos;
 }
 
 function mostrar(id) {
+  if (id !== "agenda" && !el("agenda").classList.contains("oculto") && !permitirAbandonarCita()) return;
   for (const destino of ["inicio-panel", "formulario", "consultas", "estado", "agenda", "ficha-cliente", "orden-confirmada", "ficha-orden","recepcion-firma","empresa-panel","laboratorio-panel"]) {
     el(destino).classList.toggle("oculto", destino !== id);
   }
@@ -100,6 +105,10 @@ el("btn-clientes").addEventListener("click", () => vista("clientes"));
 el("abrir-agenda").addEventListener("click", abrirAgendaPrincipal);
 
 function abrirAgendaPrincipal(){
+  if (!el("agenda").classList.contains("oculto")) {
+    sincronizarAgenda();
+    return;
+  }
   mostrar("agenda");
   el("agenda-fecha").value = formatoFecha(new Date());
   cambiarVistaAgenda("dia");
@@ -1034,11 +1043,18 @@ let guardandoCita = false;
 let consultaAgenda = 0;
 let vistaAgenda = "dia";
 let citasCargadas = null;
+let actualizandoAgenda = false;
+let datosInicialesCita = "";
+let intentoCreacionCita = null;
 let ultimoDiaAgenda = formatoFecha(new Date());
 const fechaLocalAgenda = fecha => new Date(fecha+"T12:00:00");
 const formatoDiaAgenda = new Intl.DateTimeFormat("es-ES",{weekday:"long",day:"numeric",month:"long"});
 const formatoMesAgenda = new Intl.DateTimeFormat("es-ES",{month:"long",year:"numeric"});
 const botonesVistaAgenda = document.querySelectorAll("[data-vista-agenda]");
+const leerCita = () => Object.fromEntries(Object.entries(camposCita).map(([campo,id]) => [campo,el(id).value]));
+const citaConCambios = () => datosInicialesCita !== JSON.stringify(leerCita());
+const permitirAbandonarCita = () => !guardandoCita &&
+  (!citaConCambios() || window.confirm("Hay cambios sin guardar en la cita. ¿Quieres descartarlos?"));
 function desplazarDia(fecha, dias) {
   const copia = new Date(fecha);
   copia.setDate(copia.getDate()+dias);
@@ -1058,10 +1074,19 @@ function cambiarVistaAgenda(vista) {
 
 el("agenda-fecha").value = ultimoDiaAgenda;
 el("agenda-fecha-cita").value = el("agenda-fecha").value;
+datosInicialesCita = JSON.stringify(leerCita());
+window.addEventListener("beforeunload", e => {
+  if (el("agenda").classList.contains("oculto") || !citaConCambios()) return;
+  e.preventDefault();
+  e.returnValue = "";
+});
 function seleccionarDiaAgenda(fecha, verDia = true) {
   if (!fecha) return;
   el("agenda-fecha").value = fecha;
-  if (!citaEnEdicion) el("agenda-fecha-cita").value = el("agenda-fecha").value;
+  if (!citaEnEdicion && !citaConCambios()) {
+    el("agenda-fecha-cita").value = fecha;
+    datosInicialesCita = JSON.stringify(leerCita());
+  }
   if (verDia) cambiarVistaAgenda("dia");
   cargarAgenda();
 }
@@ -1108,6 +1133,8 @@ function mostrarEditorCita(cita = null) {
   el("agenda-salir-edicion").classList.toggle("oculto", !cita);
   el("agenda-cancelar-cita").classList.toggle("oculto", !cita || cita.estado === "Cancelada");
   el("agenda-eliminar-cita").classList.toggle("oculto", !cita);
+  datosInicialesCita = JSON.stringify(leerCita());
+  intentoCreacionCita = null;
 }
 
 function pintarCalendario(fecha, inicio, fin, dias) {
@@ -1150,7 +1177,7 @@ function tarjetaCita(c) {
   const editar = texto("button","Editar cita","boton-secundario");
   editar.type = "button";
   editar.addEventListener("click", () => {
-    if (guardandoCita) return;
+    if (!permitirAbandonarCita()) return;
     mostrarEditorCita(c);
     el("agenda-mensaje").textContent = "";
     el("agenda-editor-titulo").scrollIntoView({block:"start"});
@@ -1196,37 +1223,64 @@ async function cargarAgenda(forzar = false) {
   const inicio = lunesAgenda(primero), fin = desplazarDia(lunesAgenda(ultimo),6);
   const consulta = new URLSearchParams({desde:formatoFecha(inicio),hasta:formatoFecha(fin)}).toString();
   const turno = ++consultaAgenda;
-  el("agenda-error-calendario").textContent = "";
-  if (!forzar && citasCargadas?.consulta === consulta) {
+  const mismaConsulta = citasCargadas?.consulta === consulta;
+  if (!forzar && mismaConsulta) {
     pintarCalendario(fecha,inicio,fin,citasCargadas.dias);
     pintarCitasAgenda(fecha,citasCargadas.dias);
     return;
   }
-  citasCargadas = null;
-  pintarCalendario(fecha,inicio,fin,new Map());
-  pintarCitasAgenda(fecha,null);
+  if (!mismaConsulta) {
+    citasCargadas = null;
+    pintarCalendario(fecha,inicio,fin,new Map());
+    pintarCitasAgenda(fecha,null);
+  }
   try {
-    const citas = await solicitar("/api/agenda?"+consulta);
+    const citas = await solicitar("/api/agenda?"+consulta,{cache:"no-store"});
     if (turno !== consultaAgenda) return;
+    el("agenda-error-calendario").textContent = "";
+    const huella = JSON.stringify(citas);
+    if (mismaConsulta && citasCargadas.huella === huella) return;
     const dias = new Map();
     for (const cita of citas) {
       if (!dias.has(cita.fecha)) dias.set(cita.fecha,[]);
       dias.get(cita.fecha).push(cita);
     }
-    citasCargadas = {consulta,dias};
+    citasCargadas = {consulta,dias,huella};
     pintarCalendario(fecha,inicio,fin,dias);
     pintarCitasAgenda(fecha,dias);
+    const edicion = citaEnEdicion;
+    if (edicion && edicion.fecha >= formatoFecha(inicio) && edicion.fecha <= formatoFecha(fin) &&
+        citas.find(cita => cita.id === edicion.id)?.revision !== edicion.revision) {
+      const m = el("agenda-mensaje");
+      m.textContent = "Esta cita cambió en otro dispositivo. Tu edición sigue abierta.";
+      m.className = "mensaje error";
+    }
   } catch (e) {
     if (turno !== consultaAgenda) return;
-    el("agenda-lista").replaceChildren();
+    if (!mismaConsulta) el("agenda-lista").replaceChildren();
     el("agenda-error-calendario").textContent = e.message;
   }
 }
 
-function confirmarAccionCita(accion, cita) {
+async function sincronizarAgenda() {
+  if (actualizandoAgenda || guardandoCita || document.visibilityState !== "visible" ||
+      el("agenda").classList.contains("oculto")) return;
+  actualizandoAgenda = true;
+  try {
+    await cargarAgenda(true);
+  } finally {
+    actualizandoAgenda = false;
+  }
+}
+setInterval(sincronizarAgenda,15000);
+window.addEventListener("focus",sincronizarAgenda);
+window.addEventListener("pageshow",sincronizarAgenda);
+document.addEventListener("visibilitychange",sincronizarAgenda);
+
+function confirmarAccionCita(accion, cita, mensaje) {
   const dialogo = el("agenda-confirmacion");
   el("agenda-confirmacion-titulo").textContent = accion + " cita";
-  el("agenda-confirmacion-cita").textContent = cita.nombre + " · " +
+  el("agenda-confirmacion-cita").textContent = mensaje ?? cita.nombre + " · " +
     new Date(cita.fecha+"T12:00:00").toLocaleDateString("es-ES") + " · " + cita.hora;
   dialogo.returnValue = "";
   dialogo.showModal();
@@ -1243,20 +1297,40 @@ async function modificarAgenda(metodo, datos, id, mensajeExito) {
   const m = el("agenda-mensaje");
   m.textContent = "";
   try {
-    const opciones = {method:metodo};
-    if (datos) {
-      opciones.headers = {"Content-Type":"application/json"};
-      opciones.body = JSON.stringify(datos);
+    let ruta = "/api/agenda" + (id ? "/"+id : "");
+    const revision = citaEnEdicion?.revision;
+    const opciones = {method:metodo,headers:{"Content-Type":"application/json"}};
+    if (metodo === "DELETE") ruta += "?revision="+encodeURIComponent(revision);
+    if (metodo === "POST") {
+      const huella = JSON.stringify(datos);
+      if (intentoCreacionCita?.huella !== huella) {
+        const clave = Array.from(crypto.getRandomValues(new Uint8Array(16)), x => x.toString(16).padStart(2,"0")).join("");
+        intentoCreacionCita = {huella,clave};
+      }
+      opciones.headers["Idempotency-Key"] = intentoCreacionCita.clave;
     }
-    const cita = await solicitar("/api/agenda" + (id ? "/"+id : ""), opciones);
+    if (datos) {
+      opciones.body = JSON.stringify({...datos,revision});
+    }
+    let cita;
+    try {
+      cita = await solicitar(ruta,opciones);
+    } catch (e) {
+      if (e.codigo !== "horario_ocupado") throw e;
+      if (!await confirmarAccionCita("Confirmar coincidencia de", datos, e.message + " ¿Guardar de todos modos?")) return;
+      opciones.body = JSON.stringify({...datos,revision,confirmar_horario:true});
+      cita = await solicitar(ruta,opciones);
+    }
     if (cita.fecha) el("agenda-fecha").value = cita.fecha;
     mostrarEditorCita();
     m.textContent = mensajeExito;
     m.className = "mensaje exito";
+    citasCargadas = null;
     await cargarAgenda(true);
   } catch(e) {
     m.textContent = e.message;
     m.className = "mensaje error";
+    if (e.codigo === "cita_cambiada") await cargarAgenda(true);
   } finally {
     guardandoCita = false;
     controles.forEach(control => { control.disabled = false; });
@@ -1267,24 +1341,25 @@ el("agenda-form").addEventListener("submit", async e => {
   e.preventDefault();
   if (guardandoCita) return;
   const cita = citaEnEdicion;
-  const datos = Object.fromEntries(Object.entries(camposCita).map(([campo,id]) => [campo, el(id).value]));
+  const datos = leerCita();
   if (datos.estado === "Cancelada" && cita?.estado !== "Cancelada" &&
       !await confirmarAccionCita("Cancelar", datos)) return;
   await modificarAgenda(cita ? "PUT" : "POST", datos, cita?.id, cita ? "Cambios guardados." : "Cita añadida.");
 });
 el("agenda-salir-edicion").addEventListener("click", () => {
+  if (!permitirAbandonarCita()) return;
   mostrarEditorCita();
   el("agenda-mensaje").textContent = "";
 });
 el("agenda-cancelar-cita").addEventListener("click", async () => {
   const cita = citaEnEdicion;
-  if (cita && await confirmarAccionCita("Cancelar", cita)) {
+  if (cita && permitirAbandonarCita() && await confirmarAccionCita("Cancelar", cita)) {
     await modificarAgenda("PUT", {estado:"Cancelada"}, cita.id, "Cita cancelada.");
   }
 });
 el("agenda-eliminar-cita").addEventListener("click", async () => {
   const cita = citaEnEdicion;
-  if (cita && await confirmarAccionCita("Eliminar definitivamente", cita)) {
+  if (cita && permitirAbandonarCita() && await confirmarAccionCita("Eliminar definitivamente", cita)) {
     await modificarAgenda("DELETE", null, cita.id, "Cita eliminada.");
   }
 });
