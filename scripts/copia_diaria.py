@@ -44,6 +44,7 @@ def main():
     parser.add_argument("--base", type=Path)
     parser.add_argument("--destino", type=Path)
     parser.add_argument("--adjuntos-laboratorio", type=Path)
+    parser.add_argument("--clave", type=Path)
     parser.add_argument("--registrar", action="store_true")
     parser.add_argument("--ejecutar-tarea", action="store_true")
     parser.add_argument("--hora", default="03:00")
@@ -51,18 +52,23 @@ def main():
     if args.ejecutar_tarea:
         opciones = json.loads(CONFIGURACION.read_text(encoding="utf-8"))
     else:
-        if not args.base or not args.base.is_file() or not args.destino:
-            parser.error("Indica un archivo SQLite existente con --base y un --destino.")
+        if not args.base or not args.base.is_file() or not args.destino or not args.clave:
+            parser.error("Indica --base, --destino y la ruta externa de --clave.")
         almacen = args.adjuntos_laboratorio or args.base.parent / "laboratorio_archivos"
         opciones = {"base": str(args.base.resolve(strict=True)), "destino": str(args.destino.resolve()),
-                    "almacen_lab": str(almacen.resolve())}
+                    "almacen_lab": str(almacen.resolve()), "archivo_clave":str(args.clave.resolve())}
+    sys.path.insert(0,str(PROYECTO))
+    import administracion
+    import copias_cifradas
+    archivo_clave=opciones.pop("archivo_clave")
     if args.registrar:
         if sys.platform != "win32" or args.ejecutar_tarea:
             parser.error("El registro de la tarea requiere Windows y rutas explícitas.")
         hora = datetime.strptime(args.hora, "%H:%M").time()
+        copias_cifradas.cargar_clave(archivo_clave,opciones["destino"])
         CONFIGURACION.parent.mkdir(parents=True, exist_ok=True)
         with CONFIGURACION.open("x", encoding="utf-8") as fichero:
-            json.dump(opciones, fichero, indent=2)
+            json.dump({**opciones,"archivo_clave":archivo_clave}, fichero, indent=2)
         try:
             identidad = subprocess.check_output(["whoami"], text=True).strip()
             registrar_tarea(identidad,hora)
@@ -73,9 +79,14 @@ def main():
             CONFIGURACION.unlink()
             raise
         return
-    sys.path.insert(0, str(PROYECTO))
-    import respaldos
-    print(respaldos.copiar(**opciones))
+    try:
+        clave=copias_cifradas.cargar_clave(archivo_clave,opciones["destino"])
+        archivo=copias_cifradas.copiar(**opciones,clave=clave)
+    except Exception:
+        administracion.registrar_copia(opciones["base"],None,"diaria","error")
+        raise
+    administracion.registrar_copia(opciones["base"],archivo.name,"diaria","correcta")
+    print(archivo)
 
 
 if __name__ == "__main__":

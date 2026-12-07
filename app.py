@@ -1,6 +1,6 @@
-"""ElectroGrau Recepción V0.13.0 · SQLite local de demostración."""
+"""ElectroGrau Recepción V0.13.1 · SQLite local de demostración."""
 from datetime import datetime, date
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from hashlib import sha256
 from io import BytesIO
@@ -20,8 +20,11 @@ import laboratorio as lab
 import laboratorio_archivos as lab_archivos
 import respaldos
 import seguridad
+import administracion
+import copias_cifradas
 
 app = Flask(__name__)
+app.config["VERSION"] = "V0.13.1"
 app.json.ensure_ascii = False
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 app.config.setdefault("DATABASE", str(Path(__file__).resolve().parent / "instance" / "electrograu_demo.sqlite3"))
@@ -48,7 +51,7 @@ def conexion():
 
 
 def inicializar():
-    with conexion() as db:
+    with closing(conexion()) as db, db:
         db.executescript("""
         CREATE TABLE IF NOT EXISTS clientes(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1106,6 +1109,13 @@ def destino_copias():
     return Path(os.environ.get("ELECTROGRAU_COPIAS", str(Path(app.config["DATABASE"]).parent / "copias")))
 
 
+def ruta_clave_copias():
+    return os.environ.get("ELECTROGRAU_CLAVE_COPIAS")
+
+
+administracion.configurar(app,conexion,destino_copias,raiz_lab,ruta_clave_copias)
+
+
 @app.cli.command("seguridad-preparar")
 def preparar_seguridad():
     """Respalda la base existente y prepara el esquema de esta versión."""
@@ -1113,29 +1123,55 @@ def preparar_seguridad():
         raise click.ClickException("Configura ELECTROGRAU_SECRET_KEY antes de preparar la aplicación.")
     base = Path(app.config["DATABASE"])
     if base.exists():
-        click.echo(respaldos.copiar(base, raiz_lab(), destino_copias(), "antes-de-migrar"))
+        if ruta_clave_copias():
+            clave = copias_cifradas.cargar_clave(ruta_clave_copias(),destino_copias())
+            click.echo(copias_cifradas.copiar(base,raiz_lab(),destino_copias(),clave,"antes-de-migrar"))
+        else:
+            click.echo(respaldos.copiar(base,raiz_lab(),base.parent / "copias_previas","antes-de-migrar"))
     inicializar()
     click.echo("Base preparada. Configura los usuarios antes de iniciar el servidor.")
 
 
 @app.cli.command("copia-seguridad")
 def copia_seguridad():
-    """Crea y verifica una copia independiente de SQLite y archivos."""
-    click.echo(respaldos.copiar(app.config["DATABASE"], raiz_lab(), destino_copias()))
+    """Crea y verifica una copia cifrada de SQLite y archivos."""
+    base = app.config["DATABASE"]
+    try:
+        clave = copias_cifradas.cargar_clave(ruta_clave_copias(),destino_copias())
+        ruta = copias_cifradas.copiar(base,raiz_lab(),destino_copias(),clave)
+    except (ValueError,OSError,sqlite3.Error) as exc:
+        if Path(base).is_file():
+            administracion.registrar_copia(base,None,"crear","error")
+        raise click.ClickException(str(exc)) from exc
+    administracion.registrar_copia(base,ruta.name,"crear","correcta")
+    click.echo(ruta)
+
+
+@app.cli.command("crear-clave-copias")
+@click.argument("ruta", type=click.Path(path_type=Path))
+def crear_clave_copias(ruta):
+    """Genera una clave en una ruta privada nueva y externa."""
+    copias_cifradas.generar_clave(ruta,destino_copias())
+    click.echo("Clave generada. Guárdala también en un lugar seguro separado de las copias.")
 
 
 @app.cli.command("verificar-copia")
-@click.argument("copia", type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.argument("copia", type=click.Path(exists=True, path_type=Path))
 def verificar_copia(copia):
-    respaldos.verificar(copia)
+    base = Path(app.config["DATABASE"]).resolve()
+    clave = copias_cifradas.cargar_clave(ruta_clave_copias(),destino_copias()) if copia.is_file() else None
+    copias_cifradas.verificar(copia,clave,base.parent)
+    if base.is_file():
+        administracion.registrar_copia(base,copia.name,"verificar","correcta")
     click.echo("Copia verificada.")
 
 
 @app.cli.command("restaurar-copia")
-@click.argument("copia", type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.argument("copia", type=click.Path(exists=True, path_type=Path))
 @click.argument("destino", type=click.Path(file_okay=False, path_type=Path))
 def restaurar_copia(copia, destino):
-    click.echo(respaldos.restaurar(copia, destino))
+    clave = copias_cifradas.cargar_clave(ruta_clave_copias(),destino_copias()) if copia.is_file() else None
+    click.echo(copias_cifradas.restaurar(copia,destino,clave,Path(app.config["DATABASE"]).resolve().parent))
 
 if __name__ == "__main__":
     # Solo desarrollo local. Para HTTPS, usar Waitress detrás del proxy privado.

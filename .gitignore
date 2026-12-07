@@ -19,11 +19,13 @@ instance/
 uploads/
 backups/
 copias/
+copias_previas/
 privado/
 certificados/
 clientes-archivos/
 *.pem
 *.key
+*.egbak
 *.pfx
 *.p12
 *.crt

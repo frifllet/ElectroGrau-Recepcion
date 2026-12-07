@@ -131,6 +131,10 @@ La prueba de iPad requiere configuración posterior segura: no exponer Flask ni 
 - Para un uso real todavía faltan HTTPS, acceso por roles, protección CSRF, validación de identidad y representación, entrega al cliente de resguardo legal, validación de documentos, privacidad real y política de conservación, copias verificadas y procedimientos RGPD. NO utilizar datos personales reales ni exponer el servidor Flask al iPad o Internet.
 
 
+## V0.13.1 · Administración y seguridad operativa
+
+El panel para administradores integra usuarios, copias cifradas, auditoría, seguridad, almacenamiento y diagnóstico. Consulta la [guía de clave, recuperación y tarea diaria](docs/seguridad.md).
+
 ## V0.13.0 · Seguridad
 
 Consulta la [guía de preparación, usuarios, HTTPS, copias y restauración](docs/seguridad.md) antes de iniciar la aplicación. La configuración de seguridad de esta versión requiere una preparación previa de SQLite y el alta de usuarios individuales.

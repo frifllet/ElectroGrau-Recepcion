@@ -122,10 +122,10 @@ def test_preparar_copia_antes_de_migrar_una_base_antigua(preparar_app, tmp_path,
         db.executescript("""CREATE TABLE citas(id INTEGER PRIMARY KEY,fecha TEXT,hora TEXT,nombre TEXT,concepto TEXT);
                            INSERT INTO citas VALUES(1,'2027-02-05','09:00','Taller antiguo','Prueba');""")
     monkeypatch.setitem(modulo.app.config,"DATABASE",str(legado))
-    monkeypatch.setenv("ELECTROGRAU_COPIAS",str(tmp_path / "previas"))
+    monkeypatch.delenv("ELECTROGRAU_CLAVE_COPIAS",raising=False)
     ejecucion = modulo.app.test_cli_runner().invoke(args=["seguridad-preparar"])
     assert ejecucion.exit_code == 0, ejecucion.output
-    copia, = (tmp_path / "previas").glob("antes-de-migrar-*")
+    copia, = (tmp_path / "copias_previas").glob("antes-de-migrar-*")
     respaldos.verificar(copia)
     with sqlite3.connect(copia / respaldos.NOMBRE_SQLITE) as db:
         assert db.execute("SELECT * FROM citas").fetchall() == [(1,"2027-02-05","09:00","Taller antiguo","Prueba")]

@@ -11,6 +11,7 @@ from secrets import token_urlsafe
 import click
 from flask import abort, g, has_request_context, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 
 PERFILES = ("administrador", "recepcion", "laboratorio")
@@ -22,7 +23,7 @@ RECEPCION = {"listar_clientes", "buscar", "alta_cliente", "detalle_cliente", "mo
 LABORATORIO = {"lab_listar", "lab_crear", "lab_editar", "adjuntos_lab.lab_configuracion",
                "adjuntos_lab.lab_adjuntos", "adjuntos_lab.lab_editar_adjunto", "adjuntos_lab.lab_eliminar",
                "adjuntos_lab.lab_descargar_adjunto", "adjuntos_lab.lab_importar_zip"}
-COMUNES = {"inicio", "resumen", "cerrar_sesion", "actividad_sesion"}
+COMUNES = {"inicio", "resumen", "cerrar_sesion", "bloquear_sesion", "actividad_sesion"}
 OPERACIONES = {"INSERT": "alta", "UPDATE": "modificacion", "DELETE": "eliminacion"}
 HASH_FICTICIO = generate_password_hash(token_urlsafe())
 
@@ -53,6 +54,11 @@ def inicializar(db):
         fecha_utc TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
         operacion TEXT NOT NULL, recurso TEXT NOT NULL, recurso_id INTEGER
     );
+    CREATE TABLE IF NOT EXISTS seg_config(clave TEXT PRIMARY KEY, valor INTEGER NOT NULL);
+    CREATE TABLE IF NOT EXISTS seg_copias(
+        id INTEGER PRIMARY KEY, fecha_utc TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+        archivo TEXT, operacion TEXT NOT NULL, resultado TEXT NOT NULL
+    );
     CREATE TRIGGER IF NOT EXISTS seg_auditoria_inmutable_up BEFORE UPDATE ON seg_auditoria
     BEGIN SELECT RAISE(ABORT,'Historial de solo lectura'); END;
     CREATE TRIGGER IF NOT EXISTS seg_auditoria_inmutable_del BEFORE DELETE ON seg_auditoria
@@ -77,6 +83,21 @@ def inicializar(db):
             VALUES (seg_actor(),{operacion},'{tabla}',{fila}.{clave}); END""")
 
 
+def inactividad(db, app):
+    fila = db.execute("SELECT valor FROM seg_config WHERE clave='inactividad'").fetchone()
+    return fila[0] if fila else app.config["SEG_INACTIVIDAD"]
+
+
+def proteger_ultimo_admin(db, usuario_id, perfil, activo):
+    if perfil == "administrador" and activo:
+        return
+    actual = db.execute("SELECT perfil,activo FROM seg_usuarios WHERE id=?",(usuario_id,)).fetchone()
+    if actual and actual["perfil"] == "administrador" and actual["activo"] and not db.execute(
+        "SELECT 1 FROM seg_usuarios WHERE perfil='administrador' AND activo=1 AND id<>?",(usuario_id,)
+    ).fetchone():
+        raise ValueError("Debe quedar al menos un administrador activo.")
+
+
 def configurar(app, conexion):
     app.config.update(
         SECRET_KEY=os.environ.get("ELECTROGRAU_SECRET_KEY"),
@@ -84,13 +105,15 @@ def configurar(app, conexion):
         SESSION_COOKIE_SECURE=True,
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
-        SEG_INACTIVIDAD=max(60, int(os.environ.get("ELECTROGRAU_INACTIVIDAD_SEG", "1800"))),
+        SEG_INACTIVIDAD=min(7200, max(300, int(os.environ.get("ELECTROGRAU_INACTIVIDAD_SEG", "1800")))),
         SEG_VENTANA=max(60, int(os.environ.get("ELECTROGRAU_INTENTOS_VENTANA_SEG", "900"))),
         SEG_INTENTOS=max(1, int(os.environ.get("ELECTROGRAU_INTENTOS_MAX", "5"))),
     )
     hosts = os.environ.get("ELECTROGRAU_HOSTS", "")
     if hosts:
         app.config["TRUSTED_HOSTS"] = [host.strip() for host in hosts.split(",") if host.strip()]
+    if os.environ.get("ELECTROGRAU_PROXY_HTTPS") == "1":
+        app.wsgi_app = ProxyFix(app.wsgi_app,x_for=0,x_proto=1,x_host=0,x_port=0,x_prefix=0)
 
     def permiso():
         endpoint = request.endpoint
@@ -107,13 +130,14 @@ def configurar(app, conexion):
     def csrf_valido():
         esperado = session.get("csrf")
         recibido = request.headers.get("X-CSRF-Token")
-        if not recibido and request.endpoint in {"acceso", "cerrar_sesion"}:
+        if not recibido and request.endpoint in {"acceso", "cerrar_sesion", "bloquear_sesion"}:
             recibido = request.form.get("csrf")
         return bool(esperado and recibido and recibido.isascii() and hmac.compare_digest(esperado,recibido))
 
     @app.context_processor
     def contexto_seguridad():
-        return {"usuario": usuario_actual(), "csrf": session.get("csrf")}
+        return {"usuario": usuario_actual(), "csrf": session.get("csrf"),
+                "plazo_sesion": g.get("plazo_sesion",app.config["SEG_INACTIVIDAD"])}
 
     @app.before_request
     def proteger():
@@ -133,10 +157,11 @@ def configurar(app, conexion):
             huella = sha256(token.encode()).hexdigest()
             try:
                 with closing(conexion()) as db, db:
+                    g.plazo_sesion = inactividad(db,app)
                     g.usuario = db.execute("""SELECT u.id,u.nombre,u.perfil,s.actividad
                         FROM seg_sesiones s JOIN seg_usuarios u ON u.id=s.usuario_id
                         WHERE s.huella=? AND u.activo=1 AND s.actividad>?""",
-                        (huella,ahora-app.config["SEG_INACTIVIDAD"])).fetchone()
+                        (huella,ahora-g.plazo_sesion)).fetchone()
             except sqlite3.OperationalError as exc:
                 if "no such table" not in str(exc):
                     raise
@@ -184,7 +209,7 @@ def configurar(app, conexion):
             with closing(conexion()) as db, db:
                 db.execute("BEGIN IMMEDIATE")
                 db.execute("DELETE FROM seg_intentos WHERE inicio<=?",(ahora-ventana,))
-                db.execute("DELETE FROM seg_sesiones WHERE actividad<=?", (ahora-app.config["SEG_INACTIVIDAD"],))
+                db.execute("DELETE FROM seg_sesiones WHERE actividad<=?", (ahora-inactividad(db,app),))
                 for identificador, limite in llaves:
                     estado = db.execute("SELECT inicio,fallos FROM seg_intentos WHERE clave=?",(identificador,)).fetchone()
                     if estado and estado["fallos"] >= limite:
@@ -217,10 +242,17 @@ def configurar(app, conexion):
 
     @app.post("/salir")
     def cerrar_sesion():
+        return terminar_sesion("cierre_sesion")
+
+    @app.post("/bloquear")
+    def bloquear_sesion():
+        return terminar_sesion("bloqueo_manual")
+
+    def terminar_sesion(operacion):
         with closing(conexion()) as db, db:
             db.execute("DELETE FROM seg_sesiones WHERE huella=?",(sha256(session["token"].encode()).hexdigest(),))
             db.execute("""INSERT INTO seg_auditoria(usuario_id,operacion,recurso,recurso_id)
-                VALUES (?,'cierre_sesion','usuario',?)""",(g.usuario["id"],g.usuario["id"]))
+                VALUES (?,?,'usuario',?)""",(g.usuario["id"],operacion,g.usuario["id"]))
         session.clear()
         return redirect(url_for("acceso"))
 
@@ -230,9 +262,27 @@ def configurar(app, conexion):
 
     @app.get("/api/seguridad/actividad")
     def auditoria():
+        filtros = []
+        valores = []
+        for parametro,columna in (("usuario","u.nombre"),("operacion","a.operacion"),("recurso","a.recurso")):
+            valor = request.args.get(parametro,"")[:80]
+            if valor:
+                filtros.append(f"{columna}=?")
+                valores.append(valor)
+        fecha = request.args.get("fecha","")
+        if fecha:
+            from datetime import date
+            try:
+                fecha = date.fromisoformat(fecha).isoformat()
+            except ValueError:
+                return jsonify(error="Fecha no válida."),400
+            filtros.append("substr(a.fecha_utc,1,10)=?")
+            valores.append(fecha)
+        donde = " WHERE " + " AND ".join(filtros) if filtros else ""
         with closing(conexion()) as db:
             filas = db.execute("""SELECT a.id,a.fecha_utc,u.nombre AS usuario,a.operacion,a.recurso,a.recurso_id
-                FROM seg_auditoria a LEFT JOIN seg_usuarios u ON u.id=a.usuario_id ORDER BY a.id DESC LIMIT 200""")
+                FROM seg_auditoria a LEFT JOIN seg_usuarios u ON u.id=a.usuario_id""" +
+                donde + " ORDER BY a.id DESC LIMIT 200",valores)
             return jsonify([dict(fila) for fila in filas])
 
     @app.cli.command("usuario")
@@ -259,6 +309,11 @@ def configurar(app, conexion):
             hash_clave = generate_password_hash(clave)
         with closing(conexion()) as db, db:
             db.execute("BEGIN IMMEDIATE")
+            if existente:
+                try:
+                    proteger_ultimo_admin(db,existente["id"],perfil or existente["perfil"],not desactivar)
+                except ValueError as exc:
+                    raise click.ClickException(str(exc)) from exc
             if desactivar:
                 db.execute("UPDATE seg_usuarios SET activo=0 WHERE id=?",(existente["id"],))
             elif existente:

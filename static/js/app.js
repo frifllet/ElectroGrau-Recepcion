@@ -1121,6 +1121,9 @@ window.addEventListener("beforeunload", e => {
   e.preventDefault();
   e.returnValue = "";
 });
+document.querySelector(".salir-sesion")?.addEventListener("submit", e => {
+  if (e.submitter?.getAttribute("formaction") === "/bloquear") sesionBloqueada = true;
+});
 function seleccionarDiaAgenda(fecha, verDia = true) {
   if (!fecha) return;
   el("agenda-fecha").value = fecha;
