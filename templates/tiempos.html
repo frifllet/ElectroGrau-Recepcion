@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf }}">
+  <title>Tiempo de trabajo · ElectroGrau</title>
+  <link rel="stylesheet" href="{{ url_for('static',filename='css/style.css') }}?v=138">
+  <link rel="stylesheet" href="{{ url_for('static',filename='css/direccion.css') }}?v=1">
+  <script defer src="{{ url_for('static',filename='js/tiempos.js') }}?v=1"></script>
+  <script defer src="{{ url_for('static',filename='js/sesion.js') }}?v=1"></script>
+</head>
+<body data-inactividad="{{ plazo_sesion }}" data-orden="{{ orden }}">
+<main class="contenedor"><section class="panel panel-direccion">
+  <header class="fila-titulo"><h1>Tiempo de trabajo · {{ numero }}</h1><a class="boton-texto" href="/?orden={{ orden }}">← Volver a la orden</a></header>
+  <p class="secundario">El cronómetro es opcional. Separa la intervención efectiva, la espera de recambios y la permanencia.</p>
+  <p id="tiempo-aviso" role="status" class="mensaje"></p>
+  <div id="tiempo-resumen" class="dir-indicadores"></div>
+  <label for="tiempo-tipo">Tipo de tiempo</label>
+  <select id="tiempo-tipo"><option>Intervención</option><option>Espera de recambios</option></select>
+  <div id="tiempo-acciones" class="acciones-orden"></div>
+  <form id="tiempo-manual">
+    <h2>Registrar tiempo manual</h2>
+    <div class="cuadricula"><label>Inicio<input name="inicio" type="datetime-local" required></label>
+      <label>Fin<input name="fin" type="datetime-local" required></label></div>
+    <button class="boton-principal">Guardar tramo</button>
+  </form>
+  <h2>Tramos registrados</h2><div id="tiempo-tramos"></div>
+</section></main>
+</body>
+</html>

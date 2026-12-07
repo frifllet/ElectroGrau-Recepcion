@@ -23,11 +23,12 @@ import seguridad
 import administracion
 import catalogo
 import compras
+import direccion
 import copias_cifradas
 import economia
 
 app = Flask(__name__)
-app.config["VERSION"] = "V0.16.0"
+app.config["VERSION"] = "V0.17.0"
 app.json.ensure_ascii = False
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 app.config.setdefault("DATABASE", str(Path(__file__).resolve().parent / "instance" / "electrograu_demo.sqlite3"))
@@ -192,6 +193,7 @@ def inicializar():
         economia.inicializar(db)
         catalogo.inicializar(db)
         compras.inicializar(db)
+        direccion.inicializar(db)
 
 
 def limpio(valor, limite):
@@ -218,7 +220,9 @@ def inicio():
     with closing(conexion()) as db:
         permisos_economicos=economia.acceso(db,seguridad.usuario_actual())
         permisos_compras=compras.acceso(db,seguridad.usuario_actual())
-    return render_template("index.html",permisos_economicos=permisos_economicos,permisos_compras=permisos_compras)
+        permiso_direccion=direccion.acceso(db,seguridad.usuario_actual())
+    return render_template("index.html",permisos_economicos=permisos_economicos,permisos_compras=permisos_compras,
+                           permiso_direccion=permiso_direccion)
 
 
 @app.get("/api/resumen")
@@ -1300,6 +1304,7 @@ administracion.configurar(app,conexion,destino_copias,raiz_lab,ruta_clave_copias
 economia.configurar(app,conexion)
 catalogo.configurar(app,conexion)
 compras.configurar(app,conexion)
+direccion.configurar(app,conexion)
 
 
 @app.cli.command("seguridad-preparar")

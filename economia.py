@@ -213,6 +213,7 @@ def adjuntos(base):
 def configurar(app, conexion):
     import catalogo
     import compras
+    import direccion
     bp=Blueprint("economia",__name__)
 
     @contextmanager
@@ -677,12 +678,12 @@ def configurar(app, conexion):
                 cuentas=[dict(f) for f in db.execute("SELECT id,nombre,perfil FROM seg_usuarios WHERE perfil IN ('recepcion','laboratorio') AND activo=1")]
                 for cuenta in cuentas:
                     cuenta["permisos"]=[f[0] for f in db.execute("SELECT alcance FROM eco_permisos WHERE usuario_id=?",(cuenta["id"],))]
-            return jsonify(cuentas=cuentas,alcances=(*PERMISOS_ASIGNABLES,*compras.PERMISOS))
+            return jsonify(cuentas=cuentas,alcances=(*PERMISOS_ASIGNABLES,*compras.PERMISOS,direccion.PERMISO))
         datos=cuerpo()
         clave=datos.get("clave_admin")
         id_=datos.get("usuario")
         permisos_=datos.get("permisos")
-        if type(id_) is not int or not 0<id_<2**63 or not isinstance(permisos_,list) or any(p not in (*PERMISOS_ASIGNABLES,*compras.PERMISOS) for p in permisos_):
+        if type(id_) is not int or not 0<id_<2**63 or not isinstance(permisos_,list) or any(p not in (*PERMISOS_ASIGNABLES,*compras.PERMISOS,direccion.PERMISO) for p in permisos_):
             raise ValueError("Selecciona una cuenta y permisos válidos.")
         if "ajustar_tarifas" in permisos_ and "valoracion" not in permisos_:
             raise ValueError("El ajuste de tarifas requiere el permiso de valoración.")

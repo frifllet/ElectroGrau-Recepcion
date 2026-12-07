@@ -176,3 +176,11 @@ Administración asigna los permisos **Gestionar compras y documentos** y **Regis
 Las facturas recibidas reutilizan los gastos de Gestión económica. Para asociar una factura anterior, abre su ficha existente, selecciona el proveedor y guarda el vínculo. Registra base e impuestos en euros según los datos facilitados a gestoría. En los pedidos en otra moneda, la recepción a inventario pide el coste equivalente en euros.
 
 Los avisos de garantía, licencia y stock se consultan en el panel. El indicador mensual separa compras, inversión, valor de existencias y gastos. Los documentos se incluyen en el almacén económico y la copia cifrada de la instalación.
+
+## V0.17.0 · Dirección y estadísticas
+
+Administración puede conceder **Consultar Dirección y estadísticas** a Recepción desde **Gestión económica → Permisos**. La edición de costes, clasificaciones, escenarios y correcciones de tiempo sigue reservada a Administración. La ficha de cada orden enlaza al registro de tiempo opcional. Los tramos efectivos son independientes de las pausas, la espera de recambios y la permanencia.
+
+Los indicadores usan la fecha de factura emitida para facturación y la fecha de pago para cobros y pagos registrados. Los saldos se calculan al cierre y la comparación usa el intervalo anterior de igual duración. El flujo de caja registrado solo incluye movimientos con fecha y no representa el saldo bancario. El margen operativo es una estimación con los costes conocidos. En trabajos y servicios se indican los casos con datos incompletos y no se atribuyen horas ni costes comunes entre varios servicios sin un reparto respaldado por datos.
+
+La inversión y los costes de adquisición se mantienen por moneda. La estimación de recuperación de un equipo usa los trabajos vinculados con márgenes completos y los costes registrados de adquisición y mantenimiento. Los escenarios económicos empiezan vacíos y se guardan por separado de los datos operativos.

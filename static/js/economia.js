@@ -445,7 +445,7 @@ async function cargarPermisos(){
     const label=textoEco("label","");
     const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.value=p;
     label.append(checkbox,({ajustar_tarifas:"Ajustar tarifas en órdenes",compras_gestion:"Gestionar compras y documentos",
-      inventario_movimientos:"Registrar movimientos de materiales"})[p] || p);e.append(label);
+      inventario_movimientos:"Registrar movimientos de materiales",direccion_lectura:"Consultar Dirección y estadísticas"})[p] || p);e.append(label);
   }
   marcarPermisos();
 }

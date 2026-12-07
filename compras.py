@@ -230,6 +230,11 @@ def existencias(db, id_):
     return db.execute("SELECT coalesce(sum(cantidad),0) FROM cmp_movimientos WHERE material_id=?", (id_,)).fetchone()[0]
 
 
+def comprobar_imputacion(db,gasto):
+    if gasto and db.execute("SELECT 1 FROM dir_costes WHERE gasto_id=?",(gasto,)).fetchone():
+        raise economia.Conflicto("La factura ya tiene costes imputados a trabajos. Revisa su asignación en Dirección.")
+
+
 def calcular_lineas(lineas):
     if not isinstance(lineas,list) or not 1<=len(lineas)<=100 or any(not isinstance(l,dict) for l in lineas):
         raise ValueError("Incluye de 1 a 100 productos o servicios.")
@@ -443,6 +448,7 @@ def configurar(app, conexion):
                     for r in db.execute("SELECT id,nombre,razon FROM cmp_proveedores") if r["id"]!=id_):
                     raise economia.Conflicto("Ya existe un proveedor con ese nombre comercial o razón social.")
             if area=="equipos":
+                comprobar_imputacion(db,valores["factura_id"])
                 padre=valores["principal_id"]
                 while padre:
                     if padre==id_:
@@ -509,6 +515,9 @@ def configurar(app, conexion):
             if not l or not 0<cantidad_<=l["cantidad"]-l["recibido"]:
                 raise economia.Conflicto("La cantidad supera lo pendiente de esta línea.")
             destino=opcion(d,"destino",("Sin alta","Inventario","Equipamiento"),"Sin alta")
+            if destino!="Sin alta":
+                for factura_ in db.execute("SELECT gasto_id FROM cmp_facturas WHERE pedido_id=?",(id_,)):
+                    comprobar_imputacion(db,factura_["gasto_id"])
             equipo=material=None
             coste=economia.centimos(Decimal(l["base"])*10/l["cantidad"])
             if destino=="Inventario":
@@ -593,6 +602,9 @@ def configurar(app, conexion):
             anterior=fila(db,"eco_gastos",id_) if id_ else None
             if id_ and not anterior:
                 return jsonify(error="Factura no encontrada."),404
+            if id_ and pedido_ and db.execute("""SELECT 1 FROM cmp_recepciones r JOIN cmp_lineas l ON l.id=r.linea_id
+                            WHERE l.pedido_id=? AND r.destino IN ('Inventario','Equipamiento')""",(pedido_,)).fetchone():
+                comprobar_imputacion(db,id_)
             fiscal=opcion(d,"origen",("Nacional","Intracomunitaria","Importación"),"Nacional")
             revision=opcion(d,"revision_fiscal",("Pendiente de revisión","Revisada por gestoría"),"Pendiente de revisión")
             numero=texto(d,"factura",120,True)
@@ -608,6 +620,9 @@ def configurar(app, conexion):
                 pagos=db.execute("SELECT coalesce(sum(importe),0) FROM cmp_pagos WHERE gasto_id=?",(id_,)).fetchone()[0]
                 if pagos>base+iva:
                     raise ValueError("El total no puede quedar por debajo de los pagos registrados.")
+                imputado=db.execute("SELECT coalesce(sum(importe),0) FROM dir_costes WHERE gasto_id=?",(id_,)).fetchone()[0]
+                if imputado>base:
+                    raise ValueError("La base no puede quedar por debajo de los costes ya imputados.")
             entrega=fecha(d,"entrega_gestoria")
             vinculado=anterior and db.execute("SELECT 1 FROM cmp_facturas WHERE gasto_id=?",(id_,)).fetchone()
             gestoria=bool(entrega) or bool(anterior and anterior["gestoria"] and not vinculado)

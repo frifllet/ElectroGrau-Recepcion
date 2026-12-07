@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf }}">
+  <title>Dirección y estadísticas · ElectroGrau</title>
+  <link rel="stylesheet" href="{{ url_for('static',filename='css/style.css') }}?v=138">
+  <link rel="stylesheet" href="{{ url_for('static',filename='css/direccion.css') }}?v=1">
+  <script defer src="{{ url_for('static',filename='js/direccion.js') }}?v=1"></script>
+  <script defer src="{{ url_for('static',filename='js/sesion.js') }}?v=1"></script>
+</head>
+<body data-inactividad="{{ plazo_sesion }}" data-admin="{{ '1' if admin else '0' }}">
+<main class="contenedor">
+  <section class="panel panel-direccion">
+    <header class="fila-titulo"><div><img class="logo-real" src="{{ url_for('static',filename='img/logo-electrograu.webp') }}" alt="ElectroGrau"><h1>Dirección y estadísticas</h1></div><a class="boton-texto" href="/">← Volver a Gestión</a></header>
+    <nav class="acciones-orden" aria-label="Apartados de Dirección">
+      {% for id,nombre in [('cuadro','Cuadro de mando'),('trabajos','Rentabilidad por trabajos'),('clientes','Análisis de clientes y talleres'),('servicios','Análisis de servicios'),('gastos','Costes y gastos'),('equipos','Inversión y equipamiento'),('objetivos','Objetivos y previsiones'),('informes','Informes')] %}
+      <button type="button" class="boton-secundario" data-vista="{{ id }}" aria-pressed="false">{{ nombre }}</button>
+      {% endfor %}
+    </nav>
+    <form id="dir-filtros" class="cuadricula">
+      <label>Periodo<select name="periodo"><option value="hoy">Hoy</option><option value="semana">Semana</option><option value="mes" selected>Mes</option><option value="trimestre">Trimestre</option><option value="anio">Año</option><option value="personalizado">Personalizado</option></select></label>
+      <label id="dir-desde" hidden>Desde<input name="desde" type="date"></label>
+      <label id="dir-hasta" hidden>Hasta<input name="hasta" type="date"></label>
+      <label class="marca-check"><input type="checkbox" id="dir-comparar"> Comparar con el periodo anterior de igual duración</label>
+      <button type="submit" class="boton-principal">Aplicar periodo</button>
+    </form>
+    <p id="dir-periodo" class="secundario"></p>
+    <p id="dir-aviso" class="mensaje" role="status"></p>
+    <div id="dir-contenido"></div>
+    <template id="dir-categorias">{% for nombre in gastos %}<option>{{ nombre }}</option>{% endfor %}</template>
+    <template id="dir-costes">{% for nombre in costes %}<option>{{ nombre }}</option>{% endfor %}</template>
+    <template id="dir-escenarios">{% for nombre in escenarios %}<option>{{ nombre }}</option>{% endfor %}</template>
+  </section>
+</main>
+</body>
+</html>

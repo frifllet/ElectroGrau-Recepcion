@@ -620,6 +620,7 @@ function marcarOrigenOrden() {
 function mostrarDetalleOrden(datos) {
   const o=datos.orden;
   if(el("orden-valoracion"))el("orden-valoracion").href="/economia?orden="+o.id;
+  el("orden-tiempos").href="/ordenes/"+o.id+"/tiempos";
   if(el("orden-inventario"))el("orden-inventario").href="/compras-inventario?orden="+o.id;
   if(ordenActualId!==o.id){
     colaAdjuntos=[];
@@ -1571,6 +1572,8 @@ el("agenda-eliminar-cita").addEventListener("click", async () => {
   }
 });
 actualizar().catch(console.error);
+const ordenEnlace=new URLSearchParams(location.search).get("orden");
+if (/^[1-9]\d*$/.test(ordenEnlace || "")) abrirOrden(ordenEnlace);
 const clienteEnlace=new URLSearchParams(location.search).get("cliente");
 if (/^[1-9]\d*$/.test(clienteEnlace || "") && document.body.dataset.perfil!=="laboratorio") {
   vista("clientes");

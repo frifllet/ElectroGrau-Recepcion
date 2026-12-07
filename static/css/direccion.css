@@ -1,0 +1,17 @@
+.panel-direccion .logo-real { height: 74px; }
+.panel-direccion [hidden] { display: none; }
+.dir-indicadores { display: grid; grid-template-columns: repeat(auto-fit,minmax(12rem,1fr)); gap: .75rem; }
+.dir-indicador { padding: .8rem 1rem; border: 1px solid #53666a; border-radius: .65rem; background: #101b20; }
+.panel-direccion .dir-indicador h3 { margin: 0 0 .45rem; }
+.dir-indicador strong { color: var(--lima); font-size: 1.25rem; }
+.dir-tabla-wrap { overflow-x: auto; margin-block: .75rem; }
+.dir-tabla { border-collapse: collapse; width: 100%; }
+.dir-tabla td,.dir-tabla th { border-bottom: 1px solid #53666a; padding: .5rem; text-align: left; }
+.dir-graficos { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,22rem),1fr)); }
+.dir-grafico { border: 1px solid #53666a; border-radius: .6rem; padding: .55rem .85rem; max-height: 24rem; overflow: auto; }
+.dir-barra { height: .55rem; background: var(--lima); border-radius: .25rem; margin-bottom: .35rem; }
+.dir-barra.secundaria { background: #80c4bc; }
+.dir-negativa { background: #f39985; }
+.dir-provisional { color: #ffda84; }
+.panel-direccion details { margin: .7rem 0; }
+.panel-direccion summary { cursor: pointer; color: var(--lima); }
