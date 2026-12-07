@@ -551,3 +551,30 @@ select,input:is([type=date],[type=time],[type=datetime-local],[type=month],[type
   }
   .cabecera .agenda-icono{font-size:26px}
 }
+.selector-cliente { position: relative; }
+.selector-cliente-lista {
+  position: absolute;
+  inset: 100% 0 auto;
+  z-index: 20;
+  max-height: 16rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #101f21;
+  border: 1px solid #577276;
+  border-radius: .6rem;
+  box-shadow: 0 .4rem 1rem #0009;
+}
+.selector-cliente-lista button {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  text-align: left;
+  color: #e8f4f3;
+  background: transparent;
+  border: 0;
+  padding: .65rem .8rem;
+  overflow-wrap: anywhere;
+}
+.selector-cliente-lista button:hover,
+.selector-cliente-lista button[aria-selected="true"] { background: #254246; }
+.selector-cliente-estado { display: block; color: #b6d2cf; }

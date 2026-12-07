@@ -1,5 +1,7 @@
 """Pruebas funcionales del prototipo V0.6 con BD temporal independiente."""
 import sqlite3
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 
 import app as modulo
 from conftest import autenticar
@@ -48,6 +50,62 @@ def test_busqueda_sin_acentos_y_por_referencia(cliente_api):
     cliente_api.post("/api/ordenes", json={"cliente_id": cliente["id"], "tipo": "vehiculo",
                      "referencia": "1234 ABC", "descripcion": "Revisar"})
     assert len(cliente_api.get("/api/buscar?q=1234abc").get_json()) == 1
+
+
+def test_busqueda_ordenada_por_nombre_codigo_y_varios_vehiculos(cliente_api):
+    clientes = [
+        cliente_api.post("/api/clientes", json={"nombre": nombre, "tipo": "taller", "nif": nif}).json
+        for nombre, nif in [("Red Talleres Martínez","B001"),("Talleres Mólina","B002"),("Talleres Masa","B003")]
+    ]
+    masa = clientes[2]["id"]
+    for matricula, vin in [("1234 ABC","VINPRUEBA1"),("5678 XYZ","VINPRUEBA2")]:
+        r = cliente_api.post(f"/api/clientes/{masa}/objetos",
+                             json={"tipo":"vehiculo", "identificador":matricula, "vin":vin})
+        assert r.status_code == 201
+
+    def buscar(q, **filtros):
+        return cliente_api.get("/api/buscar", query_string={"q": q, **filtros}).json
+
+    assert [c["id"] for c in buscar("  TALLERES M ")] == [masa, clientes[1]["id"], clientes[0]["id"]]
+    assert [c["id"] for c in buscar("martinez")] == [clientes[0]["id"]]
+    assert buscar("maliba") == buscar("masa", tipo="particular") == []
+    for q in ["CL-"+str(masa), "b 003", "1234 abc", "5678XYZ", "VIN PRUEBA 2"]:
+        assert [c["id"] for c in buscar(q)] == [masa]
+    assert buscar("vinprueba")[0]["pista"] in {"1234 ABC", "5678 XYZ"}
+
+
+def test_alta_simultanea_y_reconocimiento_de_cita_provisional(cliente_api):
+    cita = cliente_api.post("/api/agenda", json={
+        "fecha":"2027-07-01", "hora":"09:00", "nombre":"Taller Provisional", "concepto":"Revisión",
+    }).json
+    ruta = f"/api/agenda/{cita['id']}/recepcion"
+    assert cliente_api.get(ruta).json["cliente"] is None
+    sesiones = [modulo.app.test_client() for _ in range(2)]
+    for sesion in sesiones:
+        autenticar(sesion, "recepcion")
+    barrera = Barrier(2)
+
+    def registrar(datos):
+        sesion, nombre = datos
+        barrera.wait(timeout=10)
+        return sesion.post("/api/clientes", json={"nombre": nombre}).status_code
+
+    with ThreadPoolExecutor(max_workers=2) as trabajo:
+        assert sorted(trabajo.map(registrar, zip(sesiones, ["Taller Próvisional"," TALLER provisional "]))) == [201,409]
+    clientes = cliente_api.get("/api/clientes").json
+    assert len(clientes) == 1
+    assert cliente_api.get(ruta).json["cliente"]["id"] == clientes[0]["id"]
+    assert cliente_api.get(ruta).json["cita"]["cliente_id"] is None
+    assert cliente_api.post("/api/clientes", json={"nombre":"Taller Provisional","nif":"B111"}).status_code == 409
+
+
+def test_cita_provisional_no_elige_entre_homonimos(cliente_api):
+    for nif in ["B001","B002"]:
+        assert cliente_api.post("/api/clientes",json={"nombre":"Taller García","nif":nif}).status_code == 201
+    cita = cliente_api.post("/api/agenda",json={
+        "fecha":"2027-07-02","hora":"10:00","nombre":"Taller Garcia","concepto":"Diagnosis",
+    }).json
+    assert cliente_api.get(f"/api/agenda/{cita['id']}/recepcion").json["cliente"] is None
 
 
 def test_agenda_persistente(cliente_api):

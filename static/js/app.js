@@ -5,7 +5,7 @@ let secuenciaRecepcion = 0;
 let clienteActual = null;
 let vistaConsulta = "";
 let filtroTipoCliente = "todos";
-let numeroBusqueda = 0;
+let altaDesdeClientes = false;
 let clienteEnFicha = null;
 let revisionObjetos = 0;
 let objetosEnRecepcion = [];
@@ -96,6 +96,7 @@ async function solicitar(ruta, opciones) {
   if (!respuesta.ok) {
     const error = new Error(datos.error || "Se ha producido un error.");
     error.codigo = datos.codigo;
+    error.campo = datos.campo;
     throw error;
   }
   return datos;
@@ -109,6 +110,7 @@ function mostrar(id) {
   window.scrollTo({top: 0, behavior: "smooth"});
 }
 function abrir(tipo, clientePreseleccionado = null, cita = null) {
+  altaDesdeClientes = false;
   citaRecepcion = cita;
   tipoOrden = tipo;
   clienteActual = clientePreseleccionado;
@@ -122,10 +124,9 @@ function abrir(tipo, clientePreseleccionado = null, cita = null) {
   el("etiqueta-referencia").textContent = tipo === "vehiculo" ? "Matrícula" : "Referencia del módulo / fabricante";
   el("referencia").placeholder = tipo === "vehiculo" ? "Ej.: 1234-ABC" : "Ej.: Bosch EDC17C10";
   actualizarCamposObjeto();
-  el("busqueda").value = "";
+  selectorRecepcion.fijar();
   el("referencia").value = "";
   el("descripcion").value = cita?.concepto || "";
-  el("resultados").replaceChildren();
   filtroTipoCliente = "todos";
   document.querySelectorAll(".filtro-cliente").forEach(b=>b.classList.toggle("activo",b.dataset.tipo==="todos"));
   el("objeto-nuevo-check").checked = false;
@@ -139,14 +140,19 @@ function abrir(tipo, clientePreseleccionado = null, cita = null) {
   mensaje("");
   mostrar("formulario");
   if(cita && !clientePreseleccionado){
-    el("busqueda").value=cita.nombre;
-    buscarClientes();
+    selectorRecepcion.fijar(null,cita.nombre);
+    selectorRecepcion.buscar();
   }
 }
 el("btn-vehiculo").addEventListener("click", () => abrir("vehiculo"));
 el("btn-modulo").addEventListener("click", () => abrir("modulo"));
 el("cerrar").addEventListener("click", () => {
   if(guardandoOrden)return;
+  if(altaDesdeClientes){
+    altaDesdeClientes=false;
+    vista("clientes");
+    return;
+  }
   const desdeAgenda=Boolean(citaRecepcion);
   citaRecepcion=null;
   ++revisionObjetos;
@@ -168,7 +174,6 @@ function abrirAgendaPrincipal(){
   el("agenda-fecha").value = formatoFecha(new Date());
   cambiarVistaAgenda("dia");
   mostrarEditorCita();
-  cargarClientesAgenda();
   cargarAgenda(true);
 }
 function abrirEmpresa(){
@@ -226,35 +231,23 @@ function seleccionar(c) {
   el("objeto-nuevo-campos").classList.add("oculto");
   objetoActual=null;
   el("objeto-existente").value = "";
-  el("cliente-seleccionado").textContent = "Cliente seleccionado: " + c.nombre + " · " + c.tipo;
+  el("cliente-seleccionado").textContent = "Cliente registrado: " + c.nombre + " · CL-" + c.id;
+  el("recepcion-historial-cliente").href = "/?cliente=" + c.id;
   el("cliente-seleccionado-panel").classList.remove("oculto");
   el("busqueda-cliente-panel").classList.add("oculto");
   el("datos-recepcion-panel").classList.remove("oculto");
   el("alta-cliente-panel").classList.add("oculto");
   el("mostrar-alta-cliente").classList.add("oculto");
-  el("resultados").replaceChildren();
+  selectorRecepcion.cerrar();
   actualizarReferenciaRecepcion();
   mensaje("Cliente listo para la orden.");
   cargarObjetosRecepcion();
 }
-async function buscarClientes() {
-  const termino = el("busqueda").value.trim();
-  const secuencia = ++numeroBusqueda;
-  if (!termino) { el("resultados").replaceChildren(); return; }
-  try {
-    const clientes = await solicitar("/api/buscar?q=" + encodeURIComponent(termino));
-    if (secuencia !== numeroBusqueda) return;
-    el("resultados").replaceChildren();
-    const filtrados = clientes.filter(c => filtroTipoCliente==="todos" || c.tipo===filtroTipoCliente);
-    if(!filtrados.length) el("resultados").append(texto("p","No hay coincidencias. Puedes crear un cliente nuevo.","vacio"));
-    filtrados.forEach(c => {
-      const boton = texto("button", c.nombre + " · " + c.tipo + (c.telefono ? " · " + c.telefono : ""), "resultado");
-      boton.type = "button";
-      boton.addEventListener("click", () => seleccionar(c));
-      el("resultados").append(boton);
-    });
-  } catch (e) { mensaje(e.message, true); }
-}
+const selectorRecepcion = new SelectorCliente(el("busqueda"), {
+  seleccionar,
+  nuevo: abrirAltaCliente,
+  tipo: () => filtroTipoCliente === "todos" ? "" : filtroTipoCliente
+});
 
 const camposObjeto=["identificador","marca","modelo","vin","kilometros","clase","referencia_oem","serie","observaciones"];
 function tituloObjeto(o) {
@@ -365,12 +358,15 @@ el("objeto-nuevo-check").addEventListener("change",()=>{
   if(nuevo)borrarSeleccionObjeto();
   actualizarReferenciaRecepcion();
 });
-el("mostrar-alta-cliente").addEventListener("click",()=>{
+function abrirAltaCliente(nombre = "") {
   el("alta-cliente-panel").classList.remove("oculto");
   el("mostrar-alta-cliente").classList.add("oculto");
+  if(nombre)el("cliente-nombre").value=nombre;
   el("cliente-nombre").focus();
-});
+}
+el("mostrar-alta-cliente").addEventListener("click",()=>abrirAltaCliente(el("busqueda").value.trim()));
 el("cancelar-alta-cliente").addEventListener("click",()=>{
+  if(altaDesdeClientes){el("cerrar").click();return;}
   el("alta-cliente-panel").classList.add("oculto");
   if(!clienteActual)el("mostrar-alta-cliente").classList.remove("oculto");
 });
@@ -382,8 +378,7 @@ el("cambiar-cliente").addEventListener("click",()=>{
   el("datos-recepcion-panel").classList.add("oculto");
   el("alta-cliente-panel").classList.add("oculto");
   el("mostrar-alta-cliente").classList.remove("oculto");
-  el("busqueda").value="";
-  el("resultados").replaceChildren();
+  selectorRecepcion.fijar();
   objetoActual=null;objetosEnRecepcion=[];
   el("objeto-existente").replaceChildren(new Option("Sin elemento seleccionado", ""));
   el("filtro-objetos").value="";pintarObjetos();
@@ -391,18 +386,19 @@ el("cambiar-cliente").addEventListener("click",()=>{
   mensaje("");
   el("busqueda").focus();
 });
-el("busqueda").addEventListener("input", buscarClientes);
 document.querySelectorAll(".filtro-cliente").forEach(b => b.addEventListener("click", () => {
   filtroTipoCliente = b.dataset.tipo;
   document.querySelectorAll(".filtro-cliente").forEach(x=>x.classList.toggle("activo",x===b));
-  buscarClientes();
+  selectorRecepcion.buscar();
 }));
 el("guardar-cliente").addEventListener("click", async () => {
+  const boton=el("guardar-cliente");
+  if(boton.disabled)return;
+  boton.disabled=true;
   try {
     const c = await solicitar("/api/clientes", {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
-        ...(citaRecepcion ? {cita_id:citaRecepcion.id} : {}),
         nombre: el("cliente-nombre").value, telefono: el("cliente-telefono").value,
         nif: el("cliente-nif").value, tipo: el("cliente-tipo").value,
         email: el("cliente-email").value, contacto: el("cliente-contacto").value,
@@ -410,11 +406,30 @@ el("guardar-cliente").addEventListener("click", async () => {
         localidad: el("cliente-localidad").value, provincia: el("cliente-provincia").value
       })
     });
-    seleccionar(c);
+    if(altaDesdeClientes){altaDesdeClientes=false;await abrirFicha(c.id);}
+    else seleccionar(c);
     el("cliente-nombre").value = "";
     el("cliente-telefono").value = "";
     for(const id of ["cliente-nif","cliente-email","cliente-contacto","cliente-domicilio","cliente-cp","cliente-localidad","cliente-provincia"]) el(id).value = "";
-  } catch (e) { mensaje(e.message, true); }
+  } catch (e) {
+    mensaje(e.message, true);
+    if(e.codigo==="cliente_duplicado"){
+      const termino=el(e.campo==="nif" ? "cliente-nif" : "cliente-nombre").value.trim();
+      if(altaDesdeClientes){
+        el("cerrar").click();
+        selectorConsulta.fijar(null,termino);
+        selectorConsulta.buscar();
+        el("info-consultas").textContent=e.message;
+        return;
+      }
+      el("alta-cliente-panel").classList.add("oculto");
+      el("mostrar-alta-cliente").classList.remove("oculto");
+      filtroTipoCliente="todos";
+      document.querySelectorAll(".filtro-cliente").forEach(b=>b.classList.toggle("activo",b.dataset.tipo==="todos"));
+      selectorRecepcion.fijar(null,termino);
+      selectorRecepcion.buscar();
+    }
+  } finally { boton.disabled=false; }
 });
 el("crear-orden").addEventListener("click", async () => {
   if (guardandoOrden) return;
@@ -513,6 +528,7 @@ async function actualizar() {
 
 function vista(v) {
   vistaConsulta = v;
+  selectorConsulta.fijar();
   el("filtro-consultas").value = "";
   const titulos = {
     clientes: "Clientes", historial: "Historial de trabajos",
@@ -525,18 +541,35 @@ function vista(v) {
     v === "curso" ? "Órdenes recibidas o en proceso. Pulsa cualquier trabajo para abrirlo y actualizarlo." :
     v === "historial" ? "Historial completo, incluidos trabajos finalizados y archivados. Pulsa para consultar o corregir una orden." :
     "Este apartado se activará cuando incorporemos estados, facturación y cobros.";
-  el("filtro-consultas").classList.toggle("oculto", !["clientes", "historial", "curso"].includes(v));
-  document.querySelector('label[for="filtro-consultas"]').classList.toggle("oculto", !["clientes", "historial", "curso"].includes(v));
+  el("consulta-cliente-panel").classList.toggle("oculto", !["clientes", "historial", "curso"].includes(v));
+  el("consulta-alta-cliente").classList.toggle("oculto",v!=="clientes");
+  el("filtro-consultas").classList.toggle("oculto", !["historial", "curso"].includes(v));
+  document.querySelector('label[for="filtro-consultas"]').classList.toggle("oculto", !["historial", "curso"].includes(v));
   mostrar("consultas");
   cargarConsulta();
 }
+function altaDesdeFicha(nombre = "") {
+  abrir("vehiculo");
+  altaDesdeClientes=true;
+  el("titulo-form").textContent="Nuevo cliente";
+  abrirAltaCliente(nombre);
+}
+const selectorConsulta = new SelectorCliente(el("consulta-cliente"), {
+  seleccionar: cliente => vistaConsulta==="clientes" ? abrirFicha(cliente.id) : cargarConsulta(),
+  cambiar: cargarConsulta,
+  nuevo: altaDesdeFicha,
+  permitirNuevo: () => vistaConsulta==="clientes"
+});
+el("consulta-alta-cliente").addEventListener("click",()=>altaDesdeFicha(el("consulta-cliente").value.trim()));
 document.querySelectorAll("[data-vista]").forEach(b => b.addEventListener("click", () => vista(b.dataset.vista)));
 el("volver-estado-trabajos").addEventListener("click", async () => {
   mostrar("estado");
   await actualizar();
 });
 el("filtro-consultas").addEventListener("input", cargarConsulta);
+let turnoConsulta=0;
 async function cargarConsulta() {
+  const turno=++turnoConsulta;
   const lista = el("lista-consultas");
   lista.replaceChildren();
   if (["entrega", "facturar", "cobrar"].includes(vistaConsulta)) {
@@ -547,9 +580,11 @@ async function cargarConsulta() {
   try {
     const url = vistaConsulta === "clientes" ? "/api/clientes" : "/api/ordenes";
     const datos = await solicitar(url);
+    if(turno!==turnoConsulta)return;
     const normal = (v) => String(v ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLowerCase().replace(/\\s+/g,"");
     const q = normal(el("filtro-consultas").value.trim());
     const filtrados = datos.filter(obj =>
+      (vistaConsulta === "clientes" || !selectorConsulta.cliente || obj.cliente_id===selectorConsulta.cliente.id) &&
       (vistaConsulta !== "curso" || ["Recibido", "En proceso"].includes(obj.estado)) &&
       Object.values(obj).some(valor => normal(valor).includes(q)));
     if (!filtrados.length) {
@@ -571,7 +606,7 @@ async function cargarConsulta() {
       }
     });
   } catch (e) {
-    lista.append(texto("p", "No se pudieron cargar los datos: " + e.message, "mensaje error"));
+    if(turno===turnoConsulta)lista.append(texto("p", "No se pudieron cargar los datos: " + e.message, "mensaje error"));
   }
 }
 
@@ -1023,7 +1058,7 @@ async function abrirFicha(id) {
     clienteEnFicha=datos.cliente;
     const c=clienteEnFicha;
     el("ficha-nombre").textContent=c.nombre;
-    el("ficha-tipo").textContent=c.tipo.toUpperCase()+" · Referencia interna #"+c.id;
+    el("ficha-tipo").textContent=c.tipo.toUpperCase()+" · CL-"+c.id;
     lineaFicha(bloque,"NIF",c.nif);
     lineaFicha(bloque,"Teléfono",c.telefono,"tel");
     lineaFicha(bloque,"Email",c.email,"email");
@@ -1221,32 +1256,15 @@ function mostrarEditorCita(cita = null) {
   el("agenda-salir-edicion").classList.toggle("oculto", !cita);
   el("agenda-cancelar-cita").classList.toggle("oculto", !cita || cita.estado === "Cancelada");
   el("agenda-eliminar-cita").classList.toggle("oculto", !cita);
-  datosInicialesCita = JSON.stringify(leerCita());
   intentoCreacionCita = null;
-  if (el("agenda-cliente-vinculado")) {
-    const cliente=el("agenda-cliente-vinculado");
-    if(cita?.cliente_id && ![...cliente.options].some(o=>Number(o.value)===cita.cliente_id)){
-      cliente.add(new Option(cita.nombre,cita.cliente_id));
-    }
-    cliente.value = cita?.cliente_id || "";
-    el("agenda-objeto-vinculado").replaceChildren(new Option("Sin vínculo",""));
-    el("agenda-orden-vinculada").replaceChildren(new Option("Sin vínculo",""));
-    el("agenda-abrir-orden").classList.toggle("oculto",!cita?.orden_id);
-    for (const id of Object.values(camposVinculoCita)) el(id).disabled=Boolean(cita?.orden_id);
-    datosInicialesCita = JSON.stringify(leerCita());
-    cargarVinculosAgenda(cita);
-  }
-}
-
-async function cargarClientesAgenda() {
-  const selector=el("agenda-cliente-vinculado");
-  if (!selector) return;
-  try {
-    const {clientes}=await solicitar("/api/agenda/vinculos");
-    const previo=selector.value;
-    selector.replaceChildren(new Option("Sin vínculo",""),...clientes.map(c=>new Option(c.nombre,c.id)));
-    selector.value=previo;
-  } catch (e) { el("agenda-mensaje").textContent=e.message; }
+  const cliente=cita?.cliente_id ? {id:cita.cliente_id,nombre:cita.nombre} : null;
+  selectorAgenda.fijar(cliente,cita?.nombre || "");
+  asignarClienteAgenda(cliente);
+  el("agenda-nombre").readOnly=Boolean(cita?.orden_id);
+  el("agenda-abrir-orden").classList.toggle("oculto",!cita?.orden_id);
+  for (const id of Object.values(camposVinculoCita)) el(id).disabled=Boolean(cita?.orden_id);
+  cargarVinculosAgenda(cita);
+  datosInicialesCita = JSON.stringify(leerCita());
 }
 
 async function cargarVinculosAgenda(cita = null) {
@@ -1258,7 +1276,6 @@ async function cargarVinculosAgenda(cita = null) {
   if (!cliente) return;
   if (cita?.objeto_id) objetos.add(new Option("Cargando…",cita.objeto_id,true,true));
   if (cita?.orden_id) ordenes.add(new Option("Cargando…",cita.orden_id,true,true));
-  if (cita) datosInicialesCita=JSON.stringify(leerCita());
   try {
     const datos=await solicitar("/api/agenda/vinculos?cliente_id="+cliente);
     if (turno!==consultaVinculos) return;
@@ -1270,9 +1287,22 @@ async function cargarVinculosAgenda(cita = null) {
   } catch (e) { if(turno===consultaVinculos)el("agenda-mensaje").textContent=e.message; }
 }
 
-el("agenda-cliente-vinculado")?.addEventListener("change",e=>{
-  if(e.target.value)el("agenda-nombre").value=e.target.selectedOptions[0].textContent;
-  cargarVinculosAgenda();
+function asignarClienteAgenda(cliente) {
+  el("agenda-cliente-vinculado").value=cliente?.id || "";
+  const historial=el("agenda-historial-cliente");
+  historial.classList.toggle("oculto",!cliente);
+  if(cliente)historial.href="/?cliente="+cliente.id;
+}
+const selectorAgenda = new SelectorCliente(el("agenda-nombre"), {
+  seleccionar: cliente => {
+    asignarClienteAgenda(cliente);
+    cargarVinculosAgenda();
+  },
+  cambiar: () => {
+    asignarClienteAgenda(null);
+    cargarVinculosAgenda();
+  },
+  nuevo: () => { el("agenda-mensaje").textContent="Cliente provisional. Puedes guardar la cita sin crear todavía su ficha."; }
 });
 el("agenda-abrir-orden")?.addEventListener("click",()=>{
   if(citaEnEdicion?.orden_id && permitirAbandonarCita()) {
@@ -1540,3 +1570,8 @@ el("agenda-eliminar-cita").addEventListener("click", async () => {
   }
 });
 actualizar().catch(console.error);
+const clienteEnlace=new URLSearchParams(location.search).get("cliente");
+if (/^[1-9]\d*$/.test(clienteEnlace || "") && document.body.dataset.perfil!=="laboratorio") {
+  vista("clientes");
+  abrirFicha(clienteEnlace);
+}

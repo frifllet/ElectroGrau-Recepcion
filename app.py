@@ -25,7 +25,7 @@ import copias_cifradas
 import economia
 
 app = Flask(__name__)
-app.config["VERSION"] = "V0.15.0"
+app.config["VERSION"] = "V0.15.1"
 app.json.ensure_ascii = False
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 app.config.setdefault("DATABASE", str(Path(__file__).resolve().parent / "instance" / "electrograu_demo.sqlite3"))
@@ -313,19 +313,43 @@ def buscar():
     termino = normalizar(request.args.get("q", "")[:100])
     if not termino:
         return jsonify([])
-    with conexion() as db:
-        clientes = db.execute("SELECT * FROM clientes ORDER BY id DESC").fetchall()
-        ordenes = db.execute("SELECT cliente_id, referencia FROM ordenes").fetchall()
-    ids = {x["cliente_id"] for x in ordenes if termino in normalizar(x["referencia"])}
-    coincidencias = [cliente_publico(c) for c in clientes
-                      if c["id"] in ids or any(termino in normalizar(c[k])
-                      for k in ("nombre", "nif", "telefono", "contacto", "email"))]
-    return jsonify(coincidencias[:15])
+    tipo = request.args.get("tipo", "")
+    with closing(conexion()) as db:
+        db.create_function("normalizar", 1, normalizar, deterministic=True)
+        filas = db.execute("""
+            WITH campos(cliente_id, valor, prioridad, pista) AS (
+                SELECT id,nombre,0,'' FROM clientes
+                UNION ALL SELECT id,nif,1,'' FROM clientes
+                UNION ALL SELECT id,telefono,2,'' FROM clientes
+                UNION ALL SELECT id,id,1,'' FROM clientes
+                UNION ALL SELECT id,'CL-' || id,1,'' FROM clientes
+                UNION ALL SELECT id,contacto,3,'' FROM clientes
+                UNION ALL SELECT id,email,3,'' FROM clientes
+                UNION ALL SELECT cliente_id,identificador,2,identificador FROM objetos WHERE tipo='vehiculo'
+                UNION ALL SELECT cliente_id,vin,2,identificador FROM objetos WHERE tipo='vehiculo'
+                UNION ALL SELECT cliente_id,referencia,4,referencia FROM ordenes
+            ), normalizados AS MATERIALIZED (
+                SELECT cliente_id,normalizar(valor) AS clave,prioridad,pista FROM campos
+            ), ordenados AS (
+                SELECT cliente_id,pista,10 * CASE WHEN clave=:q THEN 0
+                    WHEN instr(clave,:q)=1 THEN 1 ELSE 2 END + prioridad AS relevancia
+                FROM normalizados WHERE instr(clave,:q)>0
+            ), mejores AS (
+                SELECT *,ROW_NUMBER() OVER (PARTITION BY cliente_id ORDER BY relevancia,pista) AS puesto FROM ordenados
+            )
+            SELECT c.id,c.nombre,c.tipo,c.telefono,c.nif,m.pista
+            FROM mejores m JOIN clientes c ON c.id=m.cliente_id
+            WHERE m.puesto=1 AND (:tipo='' OR c.tipo=:tipo)
+            ORDER BY m.relevancia,normalizar(c.nombre),c.id LIMIT 15
+        """, {"q": termino, "tipo": tipo}).fetchall()
+    return jsonify([dict(fila) for fila in filas])
 
 
 @app.post("/api/clientes")
 def alta_cliente():
-    data = request.get_json(silent=True) or {}
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(error="Datos de cliente no válidos."),400
     nombre = limpio(data.get("nombre"), 120)
     tipo = limpio(data.get("tipo", "particular"), 15)
     nif = limpio(data.get("nif"), 20).upper()
@@ -345,18 +369,27 @@ def alta_cliente():
         "contacto": limpio(data.get("contacto"), 100)
     }
     try:
-        with conexion() as db:
-            if data.get("cita_id") is not None and not nif_normalizado:
-                db.execute("BEGIN IMMEDIATE")
-                if any(normalizar(f["nombre"])==normalizar(nombre) for f in db.execute("SELECT nombre FROM clientes")):
-                    return jsonify(error="Ya existe un cliente con ese nombre. Selecciónalo o indica un NIF distinto."),409
+        with closing(conexion()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            for existente in clientes_con_nombre(db, nombre):
+                if not nif_normalizado or not existente["nif_normalizado"] or existente["nif_normalizado"] == nif_normalizado:
+                    return jsonify(error="Ya existe un cliente con ese nombre. Revisa las coincidencias y utiliza su ficha para completar los datos.",
+                                   codigo="cliente_duplicado", campo="nombre"),409
             cols = ", ".join(campos)
             vars_ = ", ".join("?" for _ in campos)
             cursor = db.execute(f"INSERT INTO clientes ({cols}) VALUES ({vars_})", tuple(campos.values()))
             fila = db.execute("SELECT * FROM clientes WHERE id=?", (cursor.lastrowid,)).fetchone()
     except sqlite3.IntegrityError:
-        return jsonify({"error": "Ya existe un cliente con ese NIF."}), 409
+        return jsonify(error="Ya existe un cliente con ese NIF.", codigo="cliente_duplicado", campo="nif"), 409
     return jsonify(cliente_publico(fila)), 201
+
+
+def clientes_con_nombre(db, nombre):
+    clave = normalizar(nombre)
+    if not clave:
+        return []
+    db.create_function("normalizar", 1, normalizar, deterministic=True)
+    return db.execute("SELECT * FROM clientes WHERE normalizar(nombre)=?", (clave,)).fetchall()
 
 
 
@@ -968,8 +1001,7 @@ def datos_recepcion_cita(cita_id):
         if fila["cliente_id"]:
             cliente=db.execute("SELECT * FROM clientes WHERE id=?",(fila["cliente_id"],)).fetchone()
         else:
-            nombre=normalizar(fila["nombre"])
-            coincidencias=[c for c in db.execute("SELECT * FROM clientes") if nombre and normalizar(c["nombre"])==nombre]
+            coincidencias=clientes_con_nombre(db, fila["nombre"])
             if len(coincidencias)==1:
                 cliente=coincidencias[0]
     return jsonify(cita=dict(fila),cliente=cliente_publico(cliente) if cliente else None)

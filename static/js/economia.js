@@ -65,6 +65,27 @@ function accion(id,funcion){
 const leer=form=>Object.fromEntries(new FormData(form));
 const guardar=(ruta,datos,metodo="POST")=>eco(ruta,metodo,datos);
 const nombreCliente=id=>opcionesEco.clientes.find(c=>c.id===id)?.nombre || "";
+for(const id of ["pref-cliente","trabajos-cliente","mandato-cliente"]){
+  const campo=$e(id+"-buscar");
+  if(!campo)continue;
+  const valor=$e(id), historial=$e(id+"-historial");
+  const quitar=()=>{
+    valor.value="";
+    historial.classList.add("oculto");
+  };
+  new SelectorCliente(campo,{
+    obligatorio:id!=="trabajos-cliente",
+    registrado:true,
+    cambiar:quitar,
+    seleccionar:cliente=>{
+      valor.value=cliente.id;
+      historial.href="/?cliente="+cliente.id;
+      historial.classList.remove("oculto");
+      valor.dispatchEvent(new Event("change"));
+    }
+  });
+  campo.form.addEventListener("reset",quitar);
+}
 function formatos(contenedor,ruta,filtro=""){
   contenedor.append(...["pdf","csv","xlsx"].map(f=>enlaceEco(f.toUpperCase(),ruta+"."+f+filtro)));
 }
@@ -129,6 +150,7 @@ async function cargarPreferencia(){
   const id=$e("pref-cliente").value;
   if(!id)return;
   const d=await eco("clientes/"+id);
+  if($e("pref-cliente").value!==id)return;
   for(const k of ["modo","forma","plazo"])$e("pref-"+k).value=d[k];
 }
 accion("eco-orden-cargar",cargarValoracion);
@@ -343,9 +365,6 @@ for(const boton of botonesEco)boton.addEventListener("click",()=>{
 });
 async function iniciarEconomia(){
   opcionesEco=await eco("opciones");
-  const clientes=opcionesEco.clientes.map(c=>[c.id,c.nombre]);
-  opciones("trabajos-cliente",[["*","Todos"],...clientes]);
-  for(const id of ["pref-cliente","mandato-cliente"])opciones(id,clientes);
   for(const id of ["informe-tipo","trabajos-tipo"])opciones(id,tiposCliente);
   for(const id of ["pref-forma","cobro-forma"])opciones(id,opcionesEco.formas.map(f=>[f,f]));
   opciones("valor-orden",opcionesEco.ordenes.map(o=>[o.id,o.numero+" · "+nombreCliente(o.cliente_id)]));

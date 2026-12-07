@@ -5,8 +5,9 @@
   <meta name="csrf-token" content="{{ csrf }}">
   <title>Gestión económica · ElectroGrau</title>
   <link rel="icon" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=135">
-  <script defer src="{{ url_for('static', filename='js/economia.js') }}?v=1"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=137">
+  <script defer src="{{ url_for('static', filename='js/clientes.js') }}?v=1"></script>
+  <script defer src="{{ url_for('static', filename='js/economia.js') }}?v=2"></script>
 </head>
 <body data-inactividad="{{ plazo_sesion }}">
 {% macro campo(id,rotulo,tipo='text',requerido=true) %}
@@ -14,6 +15,12 @@
 {% endmacro %}
 {% macro selector(id,rotulo) %}
 <label for="{{ id }}">{{ rotulo }}</label><select id="{{ id }}" name="{{ id.split('-')[-1] }}" required></select>
+{% endmacro %}
+{% macro cliente(id,rotulo) %}
+<label for="{{ id }}-buscar">{{ rotulo }}</label>
+<input id="{{ id }}-buscar" type="search" placeholder="Nombre, documento, matrícula o código">
+<input id="{{ id }}" name="cliente" type="hidden">
+<a id="{{ id }}-historial" class="boton-texto oculto" target="_blank" rel="noopener">Ver ficha e historial</a>
 {% endmacro %}
 {% macro guardar(etiqueta) %}<button type="submit" class="boton-principal">{{ etiqueta }}</button>{% endmacro %}
 <main class="contenedor">
@@ -49,7 +56,7 @@
       </form>
       <h3>Preferencias de facturación por cliente</h3>
       <form id="eco-preferencias">
-        {{ selector('pref-cliente','Cliente') }}
+        {{ cliente('pref-cliente','Cliente') }}
         <label for="pref-modo">Facturación</label><select id="pref-modo" name="modo"><option value="individual">Individual</option><option value="mensual">Agrupada mensual</option></select>
         {{ selector('pref-forma','Forma de pago habitual') }}
         <label for="pref-plazo">Plazo en días</label><input id="pref-plazo" name="plazo" type="number" min="0" max="365" value="0" required>
@@ -61,7 +68,7 @@
     <section id="eco-liquidaciones" class="oculto">
       <h2>Trabajos pendientes de facturar</h2>
       <form id="eco-filtro-trabajos"><div class="cuadricula">
-        <div>{{ selector('trabajos-cliente','Cliente') }}</div><div>{{ selector('trabajos-tipo','Tipo de cliente') }}</div>
+        <div>{{ cliente('trabajos-cliente','Cliente') }}</div><div>{{ selector('trabajos-tipo','Tipo de cliente') }}</div>
         <div>{{ campo('trabajos-desde','Desde','date',false) }}</div><div>{{ campo('trabajos-hasta','Hasta','date',false) }}</div>
         <div>{{ campo('trabajos-importe','Importe mínimo en euros','text',false) }}</div>
       </div>{{ guardar('Filtrar trabajos') }}</form>
@@ -118,7 +125,7 @@
       <p class="secundario">Las propuestas son internas. El envío al banco y los archivos bancarios quedan pendientes de validación.</p>
       <ul id="eco-lista-mandatos"></ul>
       <form id="eco-mandato">
-        {{ selector('mandato-cliente','Cliente') }}{{ campo('mandato-referencia','Referencia de mandato') }}
+        {{ cliente('mandato-cliente','Cliente') }}{{ campo('mandato-referencia','Referencia de mandato') }}
         {{ campo('mandato-firma','Fecha de firma','date') }}
         <label for="mandato-iban">IBAN</label><input id="mandato-iban" name="iban" autocomplete="off" type="password" required>
         <label for="mandato-esquema">Esquema</label><select id="mandato-esquema" name="esquema"><option>CORE</option><option>B2B</option></select>
