@@ -5,7 +5,7 @@
   <meta name="csrf-token" content="{{ csrf }}">
   <title>Gestión económica · ElectroGrau</title>
   <link rel="icon" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=137">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=139">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/catalogo.css') }}?v=1">
   <script defer src="{{ url_for('static', filename='js/clientes.js') }}?v=1"></script>
   <script defer src="{{ url_for('static', filename='js/economia.js') }}?v=7"></script>
@@ -27,7 +27,7 @@
 {% macro guardar(etiqueta) %}<button type="submit" class="boton-principal">{{ etiqueta }}</button>{% endmacro %}
 <main class="contenedor">
   <div class="panel panel-economia">
-    <header class="fila-titulo"><h1>Gestión económica</h1><a class="boton-texto" href="/">Volver a Gestión</a></header>
+    <header class="fila-titulo"><h1>Gestión económica</h1>{% include "volver_empresa.html" %}</header>
     <nav class="acciones-orden" aria-label="Apartados económicos">
       {% for id, nombre in [('informes','Panel y cierre'),('valoracion','Valoración y clientes'),('liquidaciones','Trabajos y gestoría'),('cobros','Cobros'),('gastos','Gastos'),('banco','Mandatos y propuestas SEPA'),('administrar','Permisos')] %}
       {% if id in g.economia %}<button type="button" class="boton-secundario" data-economia="{{ id }}" aria-pressed="false">{{ nombre }}</button>{% endif %}

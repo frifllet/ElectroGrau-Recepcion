@@ -344,8 +344,30 @@ select,input:is([type=date],[type=time],[type=datetime-local],[type=month],[type
 .panel-acceso .logo-real{width:100%;height:auto}
 .salir-sesion{margin-inline-start:8px}
 .salir-sesion button{margin:0;white-space:nowrap}
-.admin-acceso{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-bottom:12px}
-.admin-acceso a{margin:0;text-decoration:none}
+.gran-boton:is(a),.enlace-inicio,.retorno-empresa a{text-decoration:none}
+.gran-boton:focus-visible,.enlace-inicio:focus-visible,.retorno-empresa a:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.empresa-cabecera .enlace-inicio{margin:0}
+.menu-empresa h1{margin:0 0 16px}
+.menu-empresa .gran-boton .fotografia{background-position:center}
+.modulo-empresa-seguridad .fotografia{background-image:url("../img/empresa-seguridad.webp")}
+.modulo-empresa-economia .fotografia{background-image:url("../img/empresa-economia.webp")}
+.modulo-empresa-precios .fotografia{background-image:url("../img/empresa-precios.webp")}
+.modulo-empresa-compras .fotografia{background-image:url("../img/empresa-compras.webp")}
+.modulo-empresa-direccion .fotografia{background-image:url("../img/empresa-direccion.webp")}
+.menu-empresa .gran-boton .detalle-boton{white-space:normal}
+.menu-empresa .modulo-empresa .contenido-boton{min-width:0}
+.menu-empresa .modulo-empresa .contenido-boton strong{white-space:normal;overflow-wrap:normal}
+@media(min-width:521px){
+  .menu-empresa .modulo-empresa-direccion:last-child:nth-child(odd){
+    grid-column:1/-1;width:calc((100% - var(--hueco-empresa,18px)) / 2);justify-self:center
+  }
+}
+@media(min-width:700px) and (max-width:1100px) and (orientation:portrait){.menu-empresa{--hueco-empresa:12px}}
+@media(min-width:521px) and (max-width:720px){.menu-empresa{--hueco-empresa:11px}}
+@media(min-width:1101px) and (max-height:840px){
+  #inicio-panel .gran-boton,.menu-empresa .gran-boton{height:clamp(145px,calc((100vh - 255px) / 3),192px)}
+  #inicio-panel .cuatro-accesos{gap:14px}
+}
 .panel-economia fieldset{border:1px solid #53666a;border-radius:8px;min-width:0}
 .panel-economia input[type=checkbox]{display:inline-block;width:auto;min-height:0;margin-inline-end:8px}
 .panel-economia a.boton-secundario{text-decoration:none;display:inline-block}

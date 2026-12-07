@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="csrf-token" content="{{ csrf }}">
   <title>Dirección y estadísticas · ElectroGrau</title>
-  <link rel="stylesheet" href="{{ url_for('static',filename='css/style.css') }}?v=138">
+  <link rel="stylesheet" href="{{ url_for('static',filename='css/style.css') }}?v=139">
   <link rel="stylesheet" href="{{ url_for('static',filename='css/direccion.css') }}?v=1">
   <script defer src="{{ url_for('static',filename='js/direccion.js') }}?v=1"></script>
   <script defer src="{{ url_for('static',filename='js/sesion.js') }}?v=1"></script>
@@ -13,7 +13,7 @@
 <body data-inactividad="{{ plazo_sesion }}" data-admin="{{ '1' if admin else '0' }}">
 <main class="contenedor">
   <section class="panel panel-direccion">
-    <header class="fila-titulo"><div><img class="logo-real" src="{{ url_for('static',filename='img/logo-electrograu.webp') }}" alt="ElectroGrau"><h1>Dirección y estadísticas</h1></div><a class="boton-texto" href="/">← Volver a Gestión</a></header>
+    <header class="fila-titulo"><div><img class="logo-real" src="{{ url_for('static',filename='img/logo-electrograu.webp') }}" alt="ElectroGrau"><h1>Dirección y estadísticas</h1></div>{% include "volver_empresa.html" %}</header>
     <nav class="acciones-orden" aria-label="Apartados de Dirección">
       {% for id,nombre in [('cuadro','Cuadro de mando'),('trabajos','Rentabilidad por trabajos'),('clientes','Análisis de clientes y talleres'),('servicios','Análisis de servicios'),('gastos','Costes y gastos'),('equipos','Inversión y equipamiento'),('objetivos','Objetivos y previsiones'),('informes','Informes')] %}
       <button type="button" class="boton-secundario" data-vista="{{ id }}" aria-pressed="false">{{ nombre }}</button>

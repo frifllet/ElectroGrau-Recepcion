@@ -12,12 +12,12 @@ from conftest import CLAVE_PRUEBA, autenticar
 
 
 def test_panel_y_api_exclusivos_para_admin(preparar_app, cliente_api):
-    assert "Administración y seguridad" in cliente_api.get("/").text
+    assert 'href="/administracion"' in cliente_api.get("/control-empresa").text
     assert cliente_api.get("/administracion").status_code == 200
     for perfil in ("recepcion","laboratorio"):
         dispositivo = modulo.app.test_client()
         autenticar(dispositivo,perfil)
-        assert "Administración y seguridad" not in dispositivo.get("/").text
+        assert 'href="/administracion"' not in dispositivo.get("/control-empresa").text
         for ruta in ("/administracion","/api/admin/usuarios","/api/admin/copias","/api/admin/estado",
                      "/api/admin/seguridad","/api/seguridad/actividad"):
             assert dispositivo.get(ruta).status_code == 403

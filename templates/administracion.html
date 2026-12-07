@@ -6,7 +6,7 @@
   <meta name="csrf-token" content="{{ csrf }}">
   <title>Administración y seguridad · ElectroGrau</title>
   <link rel="icon" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=133">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=139">
   <script defer src="{{ url_for('static', filename='js/administracion.js') }}?v=1"></script>
 </head>
 <body data-inactividad="{{ plazo_sesion }}">
@@ -14,7 +14,7 @@
     <div class="panel">
       <header class="fila-titulo">
         <h1>Administración y seguridad</h1>
-        <a class="boton-texto" href="{{ url_for('inicio') }}">Volver a Gestión</a>
+        {% include "volver_empresa.html" %}
       </header>
       <nav class="acciones-orden" aria-label="Apartados de administración">
         {% for id, nombre in [('usuarios','Usuarios'),('copias','Copias de seguridad'),('actividad','Registro de actividad'),('seguridad','Seguridad'),('almacenamiento','Almacenamiento'),('estado','Estado del sistema')] %}

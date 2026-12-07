@@ -24,7 +24,7 @@ RECEPCION = {"listar_clientes", "buscar", "alta_cliente", "detalle_cliente", "mo
 LABORATORIO = {"lab_listar", "lab_crear", "lab_editar", "adjuntos_lab.lab_configuracion",
                "adjuntos_lab.lab_adjuntos", "adjuntos_lab.lab_editar_adjunto", "adjuntos_lab.lab_eliminar",
                "adjuntos_lab.lab_descargar_adjunto", "adjuntos_lab.lab_importar_zip"}
-COMUNES = {"inicio", "resumen", "cerrar_sesion", "bloquear_sesion", "actividad_sesion"}
+COMUNES = {"inicio", "control_empresa", "resumen", "cerrar_sesion", "bloquear_sesion", "actividad_sesion"}
 OPERACIONES = {"INSERT": "alta", "UPDATE": "modificacion", "DELETE": "eliminacion"}
 HASH_FICTICIO = generate_password_hash(token_urlsafe())
 

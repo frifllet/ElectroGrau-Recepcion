@@ -7,7 +7,7 @@
   <meta name="theme-color" content="#061012">
   <title>Compras e inventario · ElectroGrau</title>
   <link rel="icon" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=138">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=139">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/compras.css') }}?v=1">
   <script defer src="{{ url_for('static', filename='js/compras.js') }}?v=1"></script>
   <script defer src="{{ url_for('static', filename='js/sesion.js') }}?v=1"></script>
@@ -17,7 +17,7 @@
   <section class="panel panel-economia compra-panel">
     <header class="fila-titulo">
       <div><img class="logo-real" src="{{ url_for('static', filename='img/logo-electrograu.webp') }}" alt="ElectroGrau"><h1>Compras e inventario</h1></div>
-      <a class="boton-texto" href="/">← Volver a Gestión</a>
+      {% include "volver_empresa.html" %}
     </header>
     <nav class="acciones-orden" aria-label="Áreas de compras e inventario">
       {% set areas = [('panel','Panel de control'),('proveedores','Proveedores'),('pedidos','Compras y pedidos'),('facturas','Facturas recibidas'),('equipos','Equipamiento y herramientas'),('materiales','Inventario y consumibles'),('licencias','Licencias y suscripciones')] %}

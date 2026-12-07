@@ -28,7 +28,7 @@ import copias_cifradas
 import economia
 
 app = Flask(__name__)
-app.config["VERSION"] = "V0.17.0"
+app.config["VERSION"] = "V0.17.1"
 app.json.ensure_ascii = False
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 app.config.setdefault("DATABASE", str(Path(__file__).resolve().parent / "instance" / "electrograu_demo.sqlite3"))
@@ -215,14 +215,34 @@ def orden_publica(row):
     return objeto
 
 
+def permisos_portada():
+    usuario=seguridad.usuario_actual()
+    with closing(conexion()) as db:
+        economicos=economia.acceso(db,usuario)
+        compras_=compras.acceso(db,usuario)
+        direccion_=direccion.acceso(db,usuario)
+    modulos=(
+        (usuario["perfil"]=="administrador","seguridad","administracion.panel","Administración y","seguridad","Usuarios · Permisos · Copias"),
+        (bool(economicos),"economia","economia.portada","Gestión","económica","Facturación · Cobros · Gastos"),
+        (usuario["perfil"] in ("administrador","recepcion"),"precios","catalogo.portada","Precios","unitarios","Tarifas público y talleres"),
+        (bool(compras_),"compras","compras.portada","Compras e","inventario","Proveedores · Equipos · Licencias"),
+        (direccion_,"direccion","direccion.portada","Dirección y","estadísticas","Rentabilidad · Objetivos · Informes"),
+    )
+    return dict(permisos_economicos=economicos,permisos_compras=compras_,
+                modulos_empresa=[modulo[1:] for modulo in modulos if modulo[0]])
+
+
 @app.get("/")
 def inicio():
-    with closing(conexion()) as db:
-        permisos_economicos=economia.acceso(db,seguridad.usuario_actual())
-        permisos_compras=compras.acceso(db,seguridad.usuario_actual())
-        permiso_direccion=direccion.acceso(db,seguridad.usuario_actual())
-    return render_template("index.html",permisos_economicos=permisos_economicos,permisos_compras=permisos_compras,
-                           permiso_direccion=permiso_direccion)
+    return render_template("index.html",**permisos_portada())
+
+
+@app.get("/control-empresa")
+def control_empresa():
+    permisos=permisos_portada()
+    if not permisos["modulos_empresa"]:
+        return render_template("acceso.html",error="Tu perfil no autoriza el acceso a Control de empresa."),403
+    return render_template("empresa.html",**permisos)
 
 
 @app.get("/api/resumen")

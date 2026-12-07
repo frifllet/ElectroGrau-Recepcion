@@ -184,3 +184,9 @@ Administración puede conceder **Consultar Dirección y estadísticas** a Recepc
 Los indicadores usan la fecha de factura emitida para facturación y la fecha de pago para cobros y pagos registrados. Los saldos se calculan al cierre y la comparación usa el intervalo anterior de igual duración. El flujo de caja registrado solo incluye movimientos con fecha y no representa el saldo bancario. El margen operativo es una estimación con los costes conocidos. En trabajos y servicios se indican los casos con datos incompletos y no se atribuyen horas ni costes comunes entre varios servicios sin un reparto respaldado por datos.
 
 La inversión y los costes de adquisición se mantienen por moneda. La estimación de recuperación de un equipo usa los trabajos vinculados con márgenes completos y los costes registrados de adquisición y mantenimiento. Los escenarios económicos empiezan vacíos y se guardan por separado de los datos operativos.
+
+## V0.17.1 · Navegación de Control de empresa
+
+La portada conserva los seis accesos principales para Administración y los accesos operativos de cada perfil. Los cinco módulos empresariales se abren desde **Control de empresa** y ofrecen retorno directo al menú y al inicio. Cada tarjeta usa los permisos ya vigentes en su módulo.
+
+El panel anterior de Control de empresa anunciaba funciones que ya cubren Gestión económica, Compras e inventario y Dirección y estadísticas. Los accesos directos desde una orden y desde Estado de trabajos conservan su flujo propio. Sigue pendiente un resumen unificado de entrega, facturación y cobro en Estado de trabajos. La consulta de esos datos se realiza en las fichas y módulos operativos existentes.

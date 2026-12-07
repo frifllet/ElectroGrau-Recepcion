@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#061012">
+  <meta name="csrf-token" content="{{ csrf }}">
+  <title>Control de empresa · ElectroGrau Gestión</title>
+  <link rel="icon" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=139">
+  <script defer src="{{ url_for('static', filename='js/sesion.js') }}?v=1"></script>
+</head>
+<body data-inactividad="{{ plazo_sesion }}">
+  <header class="cabecera empresa-cabecera">
+    <a class="marca" href="{{ url_for('inicio') }}"><img class="logo-real" src="{{ url_for('static', filename='img/logo-electrograu.webp') }}" alt="ElectroGrau Gestión"></a>
+    <a class="boton-secundario enlace-inicio" href="{{ url_for('inicio') }}">← Volver a Inicio</a>
+  </header>
+  <main class="contenedor pantalla-inicio menu-empresa">
+    <h1>Control de empresa</h1>
+    <nav class="cuatro-accesos" aria-label="Módulos de Control de empresa">
+      {% for clave, ruta, linea, titulo, descripcion in modulos_empresa %}
+      <a class="gran-boton modulo-empresa modulo-empresa-{{ clave }}" href="{{ url_for(ruta) }}">
+        <span class="detalle-angulo" aria-hidden="true"></span>
+        <span class="fotografia" aria-hidden="true"></span>
+        <span class="contenido-boton"><span class="textos">
+          <small>{{ linea }}</small><strong>{{ titulo }}</strong><span class="detalle-boton">{{ descripcion }}</span>
+        </span></span>
+      </a>
+      {% endfor %}
+    </nav>
+  </main>
+</body>
+</html>

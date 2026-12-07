@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
   <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/electrograu-v1-180.png') }}">
   <link rel="manifest" href="{{ url_for('static', filename='electrograu.webmanifest') }}?v=1">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=138">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=139">
 </head>
 <body data-inactividad="{{ plazo_sesion }}" data-perfil="{{ usuario.perfil }}">
   {% set recepcion = usuario.perfil in ('administrador','recepcion') %}
@@ -36,13 +36,6 @@
 
   <main class="contenedor">
     <section id="inicio-panel" class="pantalla-inicio" aria-label="Panel principal">
-      {% if recepcion or permisos_compras or permiso_direccion %}<div class="admin-acceso">
-        {% if usuario.perfil == 'administrador' %}<a class="boton-secundario" href="{{ url_for('administracion.panel') }}">Administración y seguridad</a>{% endif %}
-        {% if permisos_economicos %}<a class="boton-principal" href="{{ url_for('economia.portada') }}">Gestión económica</a>{% endif %}
-        {% if recepcion %}<a class="boton-secundario" href="{{ url_for('catalogo.portada') }}">Precios unitarios</a>{% endif %}
-        {% if permisos_compras %}<a class="boton-secundario" href="{{ url_for('compras.portada') }}">Compras e inventario</a>{% endif %}
-        {% if permiso_direccion %}<a class="boton-secundario" href="{{ url_for('direccion.portada') }}">Dirección y estadísticas</a>{% endif %}
-      </div>{% endif %}
       <div class="cuatro-accesos">
         <button id="btn-vehiculo" class="gran-boton vehiculo{% if not recepcion %} oculto{% endif %}" type="button">
           <span class="detalle-angulo"></span><span class="fotografia"></span>
@@ -64,10 +57,10 @@
           <span class="detalle-angulo"></span><span class="fotografia"></span>
           <span class="contenido-boton"><span class="textos"><small>AGENDA Y</small><strong>CITAS</strong><span class="detalle-boton">Planificación diaria</span></span></span>
         </button>
-        <button id="btn-empresa" class="gran-boton empresa-tarjeta{% if usuario.perfil != 'administrador' %} oculto{% endif %}" type="button">
+        {% if modulos_empresa %}<a id="btn-empresa" class="gran-boton empresa-tarjeta" href="{{ url_for('control_empresa') }}">
           <span class="detalle-angulo"></span><span class="fotografia"></span>
           <span class="contenido-boton"><span class="textos"><small>CONTROL DE</small><strong>EMPRESA</strong><span class="detalle-boton">Administración y gastos</span></span></span>
-        </button>
+        </a>{% endif %}
       </div>
       <div class="acceso-laboratorio{% if not laboratorio %} oculto{% endif %}"><button id="btn-laboratorio" type="button" class="boton-lab" title="Biblioteca y procedimientos internos">⌁ <span>Laboratorio técnico</span><span aria-hidden="true">→</span></button></div>
       <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción {{ config.VERSION }} · SQLite local de prueba · No introducir datos reales</p>
@@ -401,26 +394,6 @@
       </div>
     </section>
 
-    <section id="empresa-panel" class="panel oculto">
-      <div class="fila-titulo"><div><p class="sobretitulo">ADMINISTRACIÓN · DEMOSTRACIÓN</p><h2>Control de empresa</h2></div>
-        <button type="button" class="boton-texto volver">← Volver al inicio</button></div>
-      <p class="secundario">Panel interno de organización. La facturación y el cobro están relacionados con las órdenes de trabajo; aquí agruparemos las compras, proveedores, gastos y documentación empresarial.</p>
-      <div class="modulo-interno-grid">
-        <article class="modulo-interno"><span class="simbolo-modulo">▤</span><h3>Facturación y cobros</h3>
-          <p>Consulta los apartados administrativos del panel Estado de trabajos. Los estados de facturación y cobro todavía están en desarrollo.</p>
-          <button id="empresa-trabajos" class="boton-secundario" type="button">Ir a Estado de trabajos →</button></article>
-        <article class="modulo-interno"><span class="simbolo-modulo">▣</span><h3>Gastos y compras</h3>
-          <p>Futuro registro de facturas recibidas, herramientas, consumibles y gastos fijos. Aún no permite introducir registros.</p>
-          <span class="etiqueta-proximamente">En preparación</span></article>
-        <article class="modulo-interno"><span class="simbolo-modulo">◈</span><h3>Proveedores y gestoría</h3>
-          <p>Futuro directorio de proveedores y comprobación de las facturas entregadas a la gestoría.</p>
-          <span class="etiqueta-proximamente">En preparación</span></article>
-        <article class="modulo-interno"><span class="simbolo-modulo">▥</span><h3>Resumen económico</h3>
-          <p>Futuras estadísticas de gastos, ingresos y evolución del taller, sin duplicar la facturación de las órdenes.</p>
-          <span class="etiqueta-proximamente">En preparación</span></article>
-      </div>
-    </section>
-
     <section id="laboratorio-panel" class="panel oculto">
       <div class="fila-titulo"><div><p class="sobretitulo">CONSULTA INTERNA · DEMOSTRACIÓN</p><h2>Laboratorio técnico</h2></div>
         <button type="button" class="boton-texto volver">← Volver al inicio</button></div>
@@ -576,7 +549,7 @@
   </main>
 
   <script src="{{ url_for('static', filename='js/clientes.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=138"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=139"></script>
   <script src="{{ url_for('static', filename='js/laboratorio.js') }}?v=7"></script>
 </body>
 </html>

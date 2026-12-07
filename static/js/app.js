@@ -104,7 +104,7 @@ async function solicitar(ruta, opciones) {
 
 function mostrar(id) {
   if (id !== "agenda" && !el("agenda").classList.contains("oculto") && !permitirAbandonarCita()) return;
-  for (const destino of ["inicio-panel", "formulario", "consultas", "estado", "agenda", "ficha-cliente", "orden-confirmada", "ficha-orden","recepcion-firma","empresa-panel","laboratorio-panel"]) {
+  for (const destino of ["inicio-panel", "formulario", "consultas", "estado", "agenda", "ficha-cliente", "orden-confirmada", "ficha-orden","recepcion-firma","laboratorio-panel"]) {
     el(destino).classList.toggle("oculto", destino !== id);
   }
   window.scrollTo({top: 0, behavior: "smooth"});
@@ -176,19 +176,11 @@ function abrirAgendaPrincipal(){
   mostrarEditorCita();
   cargarAgenda(true);
 }
-function abrirEmpresa(){
-  mostrar("empresa-panel");
-}
 function abrirLaboratorio(){
   mostrar("laboratorio-panel");
   el("laboratorio-buscar").focus({preventScroll:true});
 }
 el("btn-agenda").addEventListener("click",abrirAgendaPrincipal);
-el("btn-empresa").addEventListener("click",abrirEmpresa);
-el("empresa-trabajos").addEventListener("click",async()=>{
-  mostrar("estado");
-  await actualizar();
-});
 el("btn-laboratorio").addEventListener("click",abrirLaboratorio);
 el("logo-laboratorio").addEventListener("click",abrirLaboratorio);
 let ultimaBusquedaLaboratorio=0;
