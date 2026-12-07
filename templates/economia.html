@@ -6,8 +6,9 @@
   <title>Gestión económica · ElectroGrau</title>
   <link rel="icon" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=137">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/catalogo.css') }}?v=1">
   <script defer src="{{ url_for('static', filename='js/clientes.js') }}?v=1"></script>
-  <script defer src="{{ url_for('static', filename='js/economia.js') }}?v=2"></script>
+  <script defer src="{{ url_for('static', filename='js/economia.js') }}?v=3"></script>
 </head>
 <body data-inactividad="{{ plazo_sesion }}">
 {% macro campo(id,rotulo,tipo='text',requerido=true) %}
@@ -49,6 +50,15 @@
       <form id="eco-valor-form">
         {{ selector('valor-orden','Orden de trabajo') }}
         <button type="button" class="boton-secundario" id="eco-orden-cargar">Cargar valoración</button>
+        <div class="economia-catalogo">
+          <label for="valor-servicio">Añadir un servicio del catálogo</label>
+          <div class="selector-cliente">
+            <input id="valor-servicio" type="search" autocomplete="off" placeholder="Código, nombre, categoría o palabra clave"
+                   aria-controls="valor-coincidencias" aria-expanded="false">
+            <div class="selector-cliente-lista" id="valor-coincidencias" hidden></div>
+          </div>
+          <p id="valor-servicio-aviso" class="secundario" role="status"></p>
+        </div>
         <div id="eco-lineas"></div>
         <button type="button" class="boton-secundario" id="eco-linea">Añadir concepto</button>
         <label for="valor-notas">Observaciones económicas</label><textarea id="valor-notas" maxlength="2000"></textarea>

@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
   <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/electrograu-v1-180.png') }}">
   <link rel="manifest" href="{{ url_for('static', filename='electrograu.webmanifest') }}?v=1">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=137">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=138">
 </head>
 <body data-inactividad="{{ plazo_sesion }}" data-perfil="{{ usuario.perfil }}">
   {% set recepcion = usuario.perfil in ('administrador','recepcion') %}
@@ -36,8 +36,11 @@
 
   <main class="contenedor">
     <section id="inicio-panel" class="pantalla-inicio" aria-label="Panel principal">
-      {% if usuario.perfil == 'administrador' %}<div class="admin-acceso"><a class="boton-secundario" href="{{ url_for('administracion.panel') }}">Administración y seguridad</a></div>{% endif %}
-      {% if permisos_economicos %}<div class="admin-acceso"><a class="boton-principal" href="{{ url_for('economia.portada') }}">Gestión económica</a></div>{% endif %}
+      {% if recepcion %}<div class="admin-acceso">
+        {% if usuario.perfil == 'administrador' %}<a class="boton-secundario" href="{{ url_for('administracion.panel') }}">Administración y seguridad</a>{% endif %}
+        {% if permisos_economicos %}<a class="boton-principal" href="{{ url_for('economia.portada') }}">Gestión económica</a>{% endif %}
+        <a class="boton-secundario" href="{{ url_for('catalogo.portada') }}">Precios unitarios</a>
+      </div>{% endif %}
       <div class="cuatro-accesos">
         <button id="btn-vehiculo" class="gran-boton vehiculo{% if not recepcion %} oculto{% endif %}" type="button">
           <span class="detalle-angulo"></span><span class="fotografia"></span>

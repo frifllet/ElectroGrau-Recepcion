@@ -20,6 +20,7 @@ from werkzeug.exceptions import RequestEntityTooLarge
 FORMAS = ("Efectivo","Tarjeta","Transferencia","Domiciliación bancaria","Otros")
 TIPOS = ("servicio","mano de obra","material","externo")
 PERMISOS = ("valoracion","liquidaciones","cobros","gastos","informes")
+PERMISOS_ASIGNABLES = (*PERMISOS,"ajustar_tarifas")
 CENTIMO = Decimal(".01")
 
 
@@ -123,15 +124,15 @@ def calcular(lineas):
 
 def acceso(db, usuario):
     if usuario["perfil"]=="administrador":
-        return {*PERMISOS,"banco","administrar"}
+        return {*PERMISOS_ASIGNABLES,"banco","administrar"}
     if usuario["perfil"]!="recepcion":
         return set()
     return {f[0] for f in db.execute("SELECT alcance FROM eco_permisos WHERE usuario_id=?",(usuario["id"],))}
 
 
 def auditar(db, accion, recurso, id_=None):
-    db.execute("INSERT INTO seg_auditoria(usuario_id,operacion,recurso,recurso_id) VALUES (?,?,?,?)",
-               (g.usuario["id"],accion,recurso,id_))
+    return db.execute("INSERT INTO seg_auditoria(usuario_id,operacion,recurso,recurso_id) VALUES (?,?,?,?)",
+                      (g.usuario["id"],accion,recurso,id_)).lastrowid
 
 
 def forma(valor):
@@ -210,6 +211,7 @@ def adjuntos(base):
 
 
 def configurar(app, conexion):
+    import catalogo
     bp=Blueprint("economia",__name__)
 
     @contextmanager
@@ -221,7 +223,7 @@ def configurar(app, conexion):
     @bp.before_request
     def proteger():
         alcance=request.view_args.get("alcance") if request.view_args else None
-        rutas={"valoracion":"valoracion","preferencias":"valoracion","pendientes":"liquidaciones",
+        rutas={"valoracion":"valoracion","servicios_orden":"valoracion","preferencias":"valoracion","pendientes":"liquidaciones",
                "liquidaciones":"liquidaciones","previsualizar":"liquidaciones","facturar":"liquidaciones",
                "exportar":"liquidaciones","cobros":"cobros","facturas_cobro":"cobros","gastos":"gastos","gasto_estado":"gastos",
                "informe":"informes","informe_exportar":"informes","mandatos":"banco","mandato_estado":"banco",
@@ -264,25 +266,52 @@ def configurar(app, conexion):
             ordenes=[dict(o) for o in db.execute("SELECT id,numero,cliente_id,estado FROM ordenes ORDER BY id DESC")]
         return jsonify(clientes=clientes,ordenes=ordenes,formas=FORMAS,tipos=TIPOS,permisos=sorted(g.economia))
 
+    def tipo_orden(db,id_):
+        return db.execute("SELECT c.tipo FROM ordenes o JOIN clientes c ON c.id=o.cliente_id WHERE o.id=?",(id_,)).fetchone()
+
+    @bp.get("/api/economia/ordenes/<int:id_>/servicios")
+    def servicios_orden(id_):
+        with closing(conexion()) as db:
+            tipo = tipo_orden(db,id_)
+            if not tipo:
+                return jsonify(error="Orden no encontrada."),404
+            tarifas = catalogo.filtrar(db,{"estado":"activos","q":request.args.get("q",""),"orden":"nombre"},
+                                       catalogo.tarifa_cliente(tipo["tipo"]),limite=25)
+            return jsonify(servicios=[catalogo.cotizacion(s,tipo["tipo"])|{"nombre":s["nombre"]} for s in tarifas],
+                           ajustar="ajustar_tarifas" in g.economia)
+
     @bp.route("/api/economia/ordenes/<int:id_>",methods=["GET","PUT"])
     def valoracion(id_):
         with (escritura() if request.method=="PUT" else closing(conexion())) as db:
-            if not db.execute("SELECT 1 FROM ordenes WHERE id=?",(id_,)).fetchone():
+            tipo = tipo_orden(db,id_)
+            if not tipo:
                 return jsonify(error="Orden no encontrada."),404
             bloqueada=bool(db.execute("SELECT 1 FROM eco_liquidacion_orden WHERE orden_id=?",(id_,)).fetchone())
+            fila=db.execute("SELECT * FROM eco_valoraciones WHERE orden_id=?",(id_,)).fetchone()
+            anteriores=json.loads(fila["lineas"]) if fila else []
             if request.method=="GET":
-                fila=db.execute("SELECT * FROM eco_valoraciones WHERE orden_id=?",(id_,)).fetchone()
-                return jsonify((dict(fila)|{"lineas":json.loads(fila["lineas"])} if fila else {"lineas":[]})|{"bloqueada":bloqueada})
+                return jsonify((dict(fila)|{"lineas":anteriores} if fila else {"lineas":[]})|
+                               {"bloqueada":bloqueada,"ajustar":"ajustar_tarifas" in g.economia})
             if bloqueada:
                 raise Conflicto("La orden ya forma parte de una liquidación confirmada.")
             datos=cuerpo()
-            lineas,totales=calcular(datos.get("lineas"))
+            try:
+                entradas,snapshots=catalogo.preparar_lineas(db,datos.get("lineas"),anteriores,tipo["tipo"],
+                                                          "ajustar_tarifas" in g.economia)
+            except PermissionError as exc:
+                return jsonify(error=str(exc)),403
+            lineas,totales=calcular(entradas)
+            for linea,snapshot in zip(lineas,snapshots):
+                if snapshot:
+                    linea["catalogo"]=snapshot
             nota=campo(datos.get("observaciones",""),2000,False)
             db.execute("""INSERT INTO eco_valoraciones VALUES (?,?,?,?,?,?) ON CONFLICT(orden_id) DO UPDATE SET
                lineas=excluded.lineas,observaciones=excluded.observaciones,base=excluded.base,iva=excluded.iva,total=excluded.total""",
                (id_,json.dumps(lineas,ensure_ascii=False),nota,*(totales[k] for k in ("base","iva","total"))))
+            db.executemany("INSERT INTO tarifa_valoracion_lineas VALUES (?,?,?) ON CONFLICT(id) DO NOTHING",
+                           ((s["linea"],id_,s["servicio_id"]) for s in snapshots if s))
             auditar(db,"guardar_valoracion","ordenes",id_)
-            return jsonify(totales)
+            return jsonify(totales | ({"lineas":lineas} if any(snapshots) else {}))
 
     @bp.route("/api/economia/clientes/<int:id_>",methods=["GET","PUT"])
     def preferencias(id_):
@@ -628,13 +657,15 @@ def configurar(app, conexion):
                 cuentas=[dict(f) for f in db.execute("SELECT id,nombre FROM seg_usuarios WHERE perfil='recepcion' AND activo=1")]
                 for cuenta in cuentas:
                     cuenta["permisos"]=[f[0] for f in db.execute("SELECT alcance FROM eco_permisos WHERE usuario_id=?",(cuenta["id"],))]
-            return jsonify(cuentas=cuentas,alcances=PERMISOS)
+            return jsonify(cuentas=cuentas,alcances=PERMISOS_ASIGNABLES)
         datos=cuerpo()
         clave=datos.get("clave_admin")
         id_=datos.get("usuario")
         permisos_=datos.get("permisos")
-        if type(id_) is not int or not 0<id_<2**63 or not isinstance(permisos_,list) or any(p not in PERMISOS for p in permisos_):
+        if type(id_) is not int or not 0<id_<2**63 or not isinstance(permisos_,list) or any(p not in PERMISOS_ASIGNABLES for p in permisos_):
             raise ValueError("Selecciona una cuenta y permisos válidos.")
+        if "ajustar_tarifas" in permisos_ and "valoracion" not in permisos_:
+            raise ValueError("El ajuste de tarifas requiere el permiso de valoración.")
         from administracion import revalidar
         with escritura() as db:
             error=revalidar(db,{"clave_admin":clave})
@@ -661,7 +692,7 @@ def euros(centimos_):
     return "" if centimos_ is None else format(Decimal(centimos_)/100,".2f")
 
 
-def exportacion(formato,titulo,filas,detalle):
+def exportacion(formato,titulo,filas,detalle,nombre="relacion"):
     aviso="DOCUMENTO INTERNO · NO ES UNA FACTURA FISCAL"
     if formato=="csv":
         salida=io.StringIO(newline="")
@@ -669,7 +700,7 @@ def exportacion(formato,titulo,filas,detalle):
         seguro=lambda v:"'"+str(v) if str(v).lstrip().startswith(("=","+","-","@","\t","\r")) else v
         escritor.writerows([[aviso],[titulo],*[ [seguro(x)] for x in detalle],
                             *([seguro(x) for x in fila] for fila in filas)])
-        return send_file(io.BytesIO(salida.getvalue().encode("utf-8-sig")),mimetype="text/csv",as_attachment=True,download_name="relacion.csv")
+        return send_file(io.BytesIO(salida.getvalue().encode("utf-8-sig")),mimetype="text/csv",as_attachment=True,download_name=nombre+".csv")
     salida=io.BytesIO()
     if formato=="xlsx":
         from openpyxl import Workbook
@@ -688,7 +719,7 @@ def exportacion(formato,titulo,filas,detalle):
             for c in fila:
                 if isinstance(c.value,str):
                     c.data_type="s"
-                if c.row>cabecera and c.value and filas[0][c.column-1] in {"Base","IVA","Total","Total o saldo"}:
+                if c.row>cabecera and c.value and filas[0][c.column-1] in {"Base","IVA","IVA %","Total","Total o saldo"}:
                     c.value=Decimal(c.value)
                     c.number_format='#,##0.00'
         for i,col in enumerate(filas[0],1):
@@ -698,7 +729,7 @@ def exportacion(formato,titulo,filas,detalle):
         libro.save(salida)
         salida.seek(0)
         return send_file(salida,mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                         as_attachment=True,download_name="relacion.xlsx")
+                         as_attachment=True,download_name=nombre+".xlsx")
     if formato=="pdf":
         from xml.sax.saxutils import escape
         from reportlab.lib import colors
@@ -719,5 +750,5 @@ def exportacion(formato,titulo,filas,detalle):
         doc.build([Paragraph(aviso,estilos["Heading3"]),Paragraph(titulo,estilos["Title"]),
                    *[Paragraph(escape(v),estilos["Normal"]) for v in detalle],Spacer(1,12),tabla])
         salida.seek(0)
-        return send_file(salida,mimetype="application/pdf",as_attachment=True,download_name="relacion.pdf")
+        return send_file(salida,mimetype="application/pdf",as_attachment=True,download_name=nombre+".pdf")
     raise ValueError("Formato de exportación no disponible.")

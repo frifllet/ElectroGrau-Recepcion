@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#061012">
+  <meta name="csrf-token" content="{{ csrf }}">
+  <title>Precios unitarios · ElectroGrau Gestión</title>
+  <link rel="icon" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=137">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/catalogo.css') }}?v=1">
+  <script defer src="{{ url_for('static', filename='js/catalogo.js') }}?v=1"></script>
+</head>
+<body data-editar="{{ 'si' if usuario.perfil == 'administrador' else 'no' }}">
+<main class="contenedor">
+  <section class="panel panel-catalogo">
+    <header class="fila-titulo">
+      <div>
+        <img class="logo-real" src="{{ url_for('static', filename='img/logo-electrograu.webp') }}" alt="ElectroGrau">
+        <h1>Precios unitarios</h1>
+      </div>
+      <a class="boton-texto" href="/">← Volver a Gestión</a>
+    </header>
+    <nav class="acciones-orden" aria-label="Tarifas">
+      <button type="button" class="boton-principal" data-tarifa="publico" aria-pressed="true">Venta al público</button>
+      <button type="button" class="boton-secundario" data-tarifa="taller" aria-pressed="false">Venta a talleres</button>
+    </nav>
+    <div class="catalogo-controles">
+      <div><label for="catalogo-buscar">Buscar servicios</label><input id="catalogo-buscar" type="search" placeholder="Código, nombre, categoría o palabra clave"></div>
+      <div><label for="catalogo-categoria">Categoría</label><select id="catalogo-categoria"></select></div>
+      <div><label for="catalogo-estado">Estado</label><select id="catalogo-estado"><option value="todos">Todos</option><option value="activos">Activos</option><option value="inactivos">Inactivos</option></select></div>
+      <div><label for="catalogo-orden">Ordenar por</label><select id="catalogo-orden"><option value="categoria">Categoría</option><option value="nombre">Nombre</option><option value="precio">Precio</option></select></div>
+    </div>
+    <label class="marca-check"><input id="catalogo-pendiente" type="checkbox"> Solo pendientes de valorar</label>
+    <div class="acciones-orden catalogo-herramientas">
+      {% if usuario.perfil == 'administrador' %}
+      <button id="catalogo-nuevo" type="button" class="boton-principal">Nuevo servicio</button>
+      <button id="catalogo-nueva-categoria" type="button" class="boton-secundario">Añadir categoría o subcategoría</button>
+      {% endif %}
+      <a data-exportar="pdf" class="boton-secundario">Exportar PDF</a>
+      <a data-exportar="csv" class="boton-secundario">CSV</a>
+      <a data-exportar="xlsx" class="boton-secundario">Excel</a>
+    </div>
+    <p id="catalogo-aviso" class="mensaje" role="status"></p>
+    <div id="catalogo-lista" class="catalogo-lista"></div>
+  </section>
+</main>
+<dialog id="catalogo-ficha" aria-labelledby="catalogo-ficha-titulo">
+  <form id="catalogo-form">
+    <div class="fila-titulo"><h2 id="catalogo-ficha-titulo">Ficha de servicio</h2><button class="boton-texto" type="button" data-cerrar>Cerrar</button></div>
+    <p id="catalogo-ficha-fechas" class="secundario"></p>
+    <div class="cuadricula">
+      <label>Código<input name="codigo" maxlength="32" required></label>
+      <label>Denominación<input name="nombre" maxlength="150" required></label>
+      <label>Categoría<select name="categoria_id" id="ficha-categoria" required></select></label>
+      <label>Subcategoría<select name="subcategoria_id" id="ficha-subcategoria"></select></label>
+      <label>Unidad de facturación<input name="unidad" list="catalogo-unidades" maxlength="40" required></label>
+      <datalist id="catalogo-unidades"><option value="unidad"><option value="módulo"><option value="vehículo"><option value="hora"></datalist>
+      <label>IVA %<input name="iva" inputmode="decimal" maxlength="6" required></label>
+      <label>Público sin IVA (€)<input name="precio_publico" inputmode="decimal" maxlength="12" placeholder="Sin determinar"><output id="ficha-total-publico"></output></label>
+      <label>Taller sin IVA (€)<input name="precio_taller" inputmode="decimal" maxlength="12" placeholder="Sin determinar"><output id="ficha-total-taller"></output></label>
+      <label class="campo-ancho">Descripción<textarea name="descripcion" maxlength="250"></textarea></label>
+      <label class="campo-ancho">Palabras clave y nombres alternativos<textarea name="palabras" maxlength="300"></textarea></label>
+      <label class="campo-ancho">Observaciones<textarea name="observaciones" maxlength="500"></textarea></label>
+    </div>
+    <label class="marca-check"><input name="activo" type="checkbox"> Servicio activo</label>
+    {% if usuario.perfil == 'administrador' %}
+    <button class="boton-principal" type="submit">Guardar servicio</button>
+    <details id="catalogo-historial"><summary>Historial de precios</summary><ul id="catalogo-cambios"></ul></details>
+    {% endif %}
+    <p id="catalogo-ficha-aviso" class="mensaje" role="status"></p>
+  </form>
+</dialog>
+{% if usuario.perfil == 'administrador' %}
+<dialog id="catalogo-modal-categoria" aria-labelledby="catalogo-categoria-titulo">
+  <form id="catalogo-form-categoria">
+    <div class="fila-titulo"><h2 id="catalogo-categoria-titulo">Añadir categoría o subcategoría</h2><button class="boton-texto" type="button" data-cerrar>Cerrar</button></div>
+    <label>Nombre<input name="nombre" maxlength="100" required></label>
+    <label>Categoría principal<select id="catalogo-padre" name="categoria_id"></select></label>
+    <button class="boton-principal" type="submit">Guardar categoría</button>
+    <p id="catalogo-categoria-aviso" class="mensaje" role="status"></p>
+  </form>
+</dialog>
+{% endif %}
+</body>
+</html>

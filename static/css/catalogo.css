@@ -1,0 +1,43 @@
+.panel-catalogo .logo-real { height: 74px; }
+.catalogo-controles {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+  gap: .75rem;
+}
+.catalogo-herramientas a { text-decoration: none; }
+.catalogo-fila {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(13rem, 19rem);
+  gap: .75rem 1rem;
+  align-items: center;
+  padding: .8rem 0;
+  border-bottom: 1px solid #40565a;
+}
+.catalogo-fila h3 { margin: .25rem 0; overflow-wrap: anywhere; }
+.catalogo-fila p { margin: .25rem 0; }
+.catalogo-fila .boton-texto { text-align: left; }
+.catalogo-precio { display: flex; align-items: end; gap: .4rem; }
+.catalogo-precio label { flex: 1; min-width: 0; }
+.catalogo-precio button { flex-shrink: 0; }
+.catalogo-importe { color: var(--lima); font-weight: 750; }
+.catalogo-pendiente { color: #ffda84; }
+#catalogo-ficha, #catalogo-modal-categoria {
+  color: #e8f4f3;
+  background: #142327;
+  border: 1px solid #537276;
+  border-radius: .75rem;
+  width: min(46rem, calc(100% - 1rem));
+  max-height: 90dvh;
+  padding: clamp(.85rem, 4vw, 1.6rem);
+}
+#catalogo-ficha::backdrop, #catalogo-modal-categoria::backdrop { background: #000a; }
+#catalogo-ficha output { display: block; padding-block: .35rem; }
+.economia-catalogo { padding: .5rem 0; }
+.economia-catalogo .selector-cliente-lista { max-height: 14rem; }
+@media (max-width: 760px) {
+  .catalogo-controles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .catalogo-fila { grid-template-columns: 1fr; }
+}
+@media (max-width: 460px) {
+  .catalogo-controles > :first-child { grid-column: 1/-1; }
+}

@@ -344,7 +344,7 @@ select,input:is([type=date],[type=time],[type=datetime-local],[type=month],[type
 .panel-acceso .logo-real{width:100%;height:auto}
 .salir-sesion{margin-inline-start:8px}
 .salir-sesion button{margin:0;white-space:nowrap}
-.admin-acceso{display:flex;justify-content:flex-end;margin-bottom:12px}
+.admin-acceso{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;margin-bottom:12px}
 .admin-acceso a{margin:0;text-decoration:none}
 .panel-economia fieldset{border:1px solid #53666a;border-radius:8px;min-width:0}
 .panel-economia input[type=checkbox]{display:inline-block;width:auto;min-height:0;margin-inline-end:8px}

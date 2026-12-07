@@ -5,6 +5,7 @@ const moneda = new Intl.NumberFormat("es-ES",{style:"currency",currency:"EUR"});
 const hoyEco = new Intl.DateTimeFormat("sv-SE").format(new Date());
 const tiposCliente = [["*","Todos"],["particular","Particular"],["taller","Taller"],["empresa","Empresa"]];
 let opcionesEco, vistaEco, previaEco, intentoCobro;
+let ordenValorada, permiteAjustar = false, turnoValoracion = 0, turnoServicio = 0, esperaServicio;
 let pendientesEco=[], facturasEco=[], gastosEco=[], mandatosEco=[], remesaEco=[], cuentasEco=[];
 
 async function eco(ruta, metodo="GET", datos, headers={}) {
@@ -118,9 +119,17 @@ async function cargarInforme(){
 }
 enviar("eco-filtro-informe",cargarInforme);
 
-function lineaEco(datos={}){
+function lineaEco(datos={}, servicio=datos.catalogo){
   const f=document.createElement("fieldset");
   f.className="cuadricula";
+  if(servicio){
+    f.dataset.servicio=servicio.servicio_id;
+    f.dataset.revision=servicio.revision;
+    f.dataset.tarifa=servicio.tarifa;
+    f.dataset.linea=servicio.linea || "";
+    f.append(textoEco("legend",servicio.codigo+" · "+servicio.unidad+" · "+
+      (servicio.tarifa==="taller" ? "Venta a talleres" : "Venta al público")));
+  }
   const campos=[["tipo","Tipo",datos.tipo || opcionesEco.tipos[0]],
     ["concepto","Concepto",datos.concepto || ""],["cantidad","Cantidad",datos.cantidad || "1"],
     ["precio","Precio unitario",datos.precio ?? ""],["descuento","Descuento %",datos.descuento ?? "0"],["tasa","IVA %",datos.tasa ?? "0"]];
@@ -130,6 +139,9 @@ function lineaEco(datos={}){
     if(k==="tipo")input.append(...opcionesEco.tipos.map(o=>new Option(o,o)));
     else {input.maxLength=k==="concepto"?300:15;if(k!=="concepto")input.inputMode="decimal";}
     input.name=k;input.value=v;input.required=true;
+    if(servicio && (["concepto","tasa"].includes(k) ||
+       k==="precio" && !permiteAjustar && (servicio.linea || servicio.precio!==null))) input.readOnly=true;
+    if(k==="precio" && servicio?.precio===null && !datos.precio)input.placeholder="Sin determinar · introduce el importe";
     label.append(input);f.append(label);
   }
   const b=textoEco("button","Quitar concepto","boton-secundario");
@@ -139,13 +151,82 @@ function lineaEco(datos={}){
 async function cargarValoracion(){
   const orden=$e("valor-orden").value;
   if(!orden)return;
+  const turno=++turnoValoracion;
   const v=await eco("ordenes/"+orden);
+  if(turno!==turnoValoracion || $e("valor-orden").value!==orden)return;
+  ordenValorada=orden;
+  permiteAjustar=v.ajustar;
+  cerrarServicios();
   $e("eco-lineas").replaceChildren();
-  (v.lineas.length?v.lineas:[{}]).forEach(lineaEco);
+  (v.lineas.length?v.lineas:[{}]).forEach(linea=>lineaEco(linea));
   $e("valor-notas").value=v.observaciones || "";
-  for(const e of $e("eco-valor-form").querySelectorAll("#eco-lineas input,#eco-lineas select,#eco-lineas button,#valor-notas,#eco-linea,button[type=submit]"))e.disabled=v.bloqueada;
+  for(const e of $e("eco-valor-form").querySelectorAll("#eco-lineas input,#eco-lineas select,#eco-lineas button,#valor-notas,#valor-servicio,#eco-linea,button[type=submit]"))e.disabled=v.bloqueada;
   if(v.total!==undefined)avisoEco(desglose(v)+(v.bloqueada?" · Incluida en una liquidación.":""));
 }
+function cerrarServicios(){
+  ++turnoServicio;
+  clearTimeout(esperaServicio);
+  const lista=$e("valor-coincidencias");
+  if(!lista)return;
+  lista.hidden=true;
+  lista.replaceChildren();
+  $e("valor-servicio").setAttribute("aria-expanded","false");
+}
+function buscarServicios(){
+  cerrarServicios();
+  const campo=$e("valor-servicio"), aviso=$e("valor-servicio-aviso");
+  const q=campo.value.trim();
+  aviso.textContent="";
+  if(!q)return;
+  if(ordenValorada!==$e("valor-orden").value || !ordenValorada){
+    aviso.textContent="Carga la valoración de la orden antes de elegir un servicio.";
+    return;
+  }
+  const turno=turnoServicio;
+  esperaServicio=setTimeout(async()=>{
+    try {
+      const datos=await eco("ordenes/"+ordenValorada+"/servicios?"+new URLSearchParams({q}));
+      if(turno!==turnoServicio)return;
+      const lista=$e("valor-coincidencias");
+      for(const s of datos.servicios){
+        const boton=textoEco("button",s.codigo+" · "+s.nombre+" · "+
+          (s.precio===null ? "Sin determinar" : moneda.format(Number(s.precio))+" sin IVA"));
+        boton.type="button";
+        boton.addEventListener("click",()=>{
+          const lineas=$e("eco-lineas").querySelectorAll("fieldset");
+          if(lineas.length===1 && !lineas[0].dataset.servicio &&
+             !lineas[0].querySelector('[name="concepto"]').value.trim() &&
+             !lineas[0].querySelector('[name="precio"]').value.trim())lineas[0].remove();
+          lineaEco({concepto:s.concepto,precio:s.precio,tasa:s.tasa,tipo:s.unidad==="hora"?"mano de obra":"servicio"},s);
+          campo.value="";
+          cerrarServicios();
+          aviso.textContent=s.precio===null ? "Introduce el precio manual del servicio para esta orden." : "";
+          const linea=$e("eco-lineas").lastElementChild;
+          linea.querySelector(s.precio===null ? '[name="precio"]' : '[name="cantidad"]').focus();
+        });
+        lista.append(boton);
+      }
+      lista.hidden=!datos.servicios.length;
+      campo.setAttribute("aria-expanded",String(!lista.hidden));
+      if(lista.hidden)aviso.textContent="No hay servicios activos que coincidan.";
+    } catch (error) {
+      if(turno===turnoServicio)aviso.textContent=error.message;
+    }
+  },120);
+}
+$e("valor-servicio")?.addEventListener("input",buscarServicios);
+$e("valor-servicio")?.addEventListener("keydown",e=>{
+  if(e.key==="Escape")cerrarServicios();
+  if(e.key==="ArrowDown")$e("valor-coincidencias").querySelector("button")?.focus();
+  if(e.key==="Enter" && !$e("valor-coincidencias").hidden){
+    e.preventDefault();
+    $e("valor-coincidencias").querySelector("button")?.click();
+  }
+});
+$e("valor-orden")?.addEventListener("change",cerrarServicios);
+document.addEventListener("pointerdown",e=>{
+  if(!e.target.closest(".economia-catalogo"))cerrarServicios();
+});
 async function cargarPreferencia(){
   const id=$e("pref-cliente").value;
   if(!id)return;
@@ -157,8 +238,19 @@ accion("eco-orden-cargar",cargarValoracion);
 accion("eco-linea",()=>lineaEco());
 $e("pref-cliente")?.addEventListener("change",()=>cargarPreferencia().catch(e=>avisoEco(e.message,true)));
 enviar("eco-valor-form",async form=>{
-  const lineas=[...form.querySelectorAll("fieldset")].map(f=>Object.fromEntries([...f.querySelectorAll("[name]")].map(x=>[x.name,x.value])));
-  const dato=await guardar("ordenes/"+$e("valor-orden").value,{lineas,observaciones:$e("valor-notas").value},"PUT");
+  if(!ordenValorada || ordenValorada!==$e("valor-orden").value)throw new Error("Carga la valoración de la orden actual antes de guardarla.");
+  const orden=ordenValorada;
+  const lineas=[...form.querySelectorAll("fieldset")].map(f=>{
+    const linea=Object.fromEntries([...f.querySelectorAll("[name]")].map(x=>[x.name,x.value]));
+    return f.dataset.servicio ? {...linea,servicio_id:Number(f.dataset.servicio),
+      catalogo_revision:Number(f.dataset.revision),catalogo_linea:f.dataset.linea || null,catalogo_tarifa:f.dataset.tarifa} : linea;
+  });
+  const dato=await guardar("ordenes/"+orden,{lineas,observaciones:$e("valor-notas").value},"PUT");
+  if(orden!==ordenValorada || orden!==$e("valor-orden").value)return;
+  if(dato.lineas){
+    $e("eco-lineas").replaceChildren();
+    for(const linea of dato.lineas)lineaEco(linea);
+  }
   $e("eco-valor-form").querySelector("output")?.remove();
   $e("eco-valor-form").append(textoEco("output",desglose(dato)));
 });
@@ -330,7 +422,7 @@ async function cargarPermisos(){
   for(const p of d.alcances){
     const label=textoEco("label","");
     const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.value=p;
-    label.append(checkbox,p);e.append(label);
+    label.append(checkbox,p==="ajustar_tarifas" ? "Ajustar tarifas en órdenes" : p);e.append(label);
   }
   marcarPermisos();
 }

@@ -122,7 +122,7 @@ def configurar(app, conexion):
         endpoint = request.endpoint
         perfil = g.usuario["perfil"]
         return (perfil == "administrador" or endpoint in COMUNES | ORDENES
-                or perfil == "recepcion" and (endpoint in RECEPCION or (endpoint or "").startswith("economia."))
+                or perfil == "recepcion" and (endpoint in RECEPCION or (endpoint or "").startswith(("economia.","catalogo.")))
                 or perfil == "laboratorio" and endpoint in LABORATORIO)
 
     def error(mensaje, codigo):
