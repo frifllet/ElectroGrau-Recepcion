@@ -4,8 +4,10 @@ import sqlite3
 import unicodedata
 from contextlib import closing
 from decimal import Decimal
+from pathlib import Path
 from uuid import uuid4
 
+import click
 from flask import Blueprint, g, jsonify, render_template, request
 
 import economia
@@ -13,6 +15,7 @@ from catalogo_inicial import INICIAL
 
 
 TARIFAS = {"publico": "Venta al público", "taller": "Venta a talleres"}
+MODALIDADES = {"fijo":"Precio fijo","desde":"Precio desde","presupuesto":"Sujeto a presupuesto"}
 CAMPOS = ("codigo", "nombre", "categoria_id", "subcategoria_id", "descripcion",
           "palabras", "unidad", "precio_publico", "precio_taller", "iva", "activo", "observaciones")
 
@@ -30,9 +33,10 @@ def tokenizar(texto):
 
 def indexar(db, servicio):
     fila = db.execute("""SELECT s.codigo,s.nombre,s.palabras,c.nombre AS categoria,
-                         coalesce(sc.nombre,'') AS subcategoria FROM tarifa_servicios s
+                         coalesce(sc.nombre,'') AS subcategoria,coalesce(t.referencia,'') FROM tarifa_servicios s
                          JOIN tarifa_categorias c ON c.id=s.categoria_id
-                         LEFT JOIN tarifa_subcategorias sc ON sc.id=s.subcategoria_id WHERE s.id=?""",
+                         LEFT JOIN tarifa_subcategorias sc ON sc.id=s.subcategoria_id
+                         LEFT JOIN tarifa_condiciones t ON t.servicio_id=s.id WHERE s.id=?""",
                       (servicio,)).fetchone()
     db.execute("DELETE FROM tarifa_busqueda WHERE servicio_id=?", (servicio,))
     db.executemany("INSERT INTO tarifa_busqueda VALUES (?,?)",
@@ -79,6 +83,14 @@ def inicializar(db):
         servicio_id INTEGER NOT NULL REFERENCES tarifa_servicios(id));
     CREATE INDEX IF NOT EXISTS tarifa_lineas_orden ON tarifa_valoracion_lineas(orden_id);
     CREATE INDEX IF NOT EXISTS tarifa_lineas_servicio ON tarifa_valoracion_lineas(servicio_id);
+    CREATE TABLE IF NOT EXISTS tarifa_lotes(
+        lote TEXT PRIMARY KEY, huella TEXT NOT NULL, origen TEXT NOT NULL,
+        importado TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+    CREATE TABLE IF NOT EXISTS tarifa_condiciones(
+        servicio_id INTEGER PRIMARY KEY REFERENCES tarifa_servicios(id),
+        modalidad TEXT NOT NULL CHECK(modalidad IN ('fijo','desde','presupuesto')),
+        referencia TEXT NOT NULL DEFAULT '', condiciones TEXT NOT NULL DEFAULT '', unidad TEXT NOT NULL DEFAULT '',
+        lote TEXT REFERENCES tarifa_lotes(lote));
     """)
     db.execute("BEGIN IMMEDIATE")
     if db.execute("SELECT 1 FROM tarifa_servicios LIMIT 1").fetchone():
@@ -93,9 +105,13 @@ def inicializar(db):
                              subcategoria_id=None, precio_publico=None, precio_taller=None))
 
 
-CONSULTA = """SELECT s.*, c.nombre AS categoria, sub.nombre AS subcategoria
+CONSULTA = """SELECT s.*, c.nombre AS categoria, sub.nombre AS subcategoria,
+             coalesce(t.modalidad,'fijo') AS modalidad,coalesce(t.referencia,'') AS referencia_comercial,
+             coalesce(t.condiciones,'') AS condiciones_comerciales,coalesce(nullif(t.unidad,''),s.unidad) AS unidad_comercial,
+             l.origen AS origen_tarifa,l.importado AS fecha_tarifa
              FROM tarifa_servicios s JOIN tarifa_categorias c ON c.id=s.categoria_id
-             LEFT JOIN tarifa_subcategorias sub ON sub.id=s.subcategoria_id"""
+             LEFT JOIN tarifa_subcategorias sub ON sub.id=s.subcategoria_id
+             LEFT JOIN tarifa_condiciones t ON t.servicio_id=s.id LEFT JOIN tarifa_lotes l ON l.lote=t.lote"""
 
 
 def publicar(fila):
@@ -130,7 +146,11 @@ def filtrar(db, args, tarifa, limite=None):
         filtros.append("s.categoria_id=?")
         parametros.append(args["categoria"])
     tokens = clave(args.get("q", "")[:120]).split()[:12]
-    if tokens:
+    codigo = "".join(tokens)
+    if codigo and db.execute("SELECT 1 FROM tarifa_servicios WHERE codigo_clave=?",(codigo,)).fetchone():
+        filtros.append("s.codigo_clave=?")
+        parametros.append(codigo)
+    elif tokens:
         seleccion = " INTERSECT ".join("SELECT servicio_id FROM tarifa_busqueda WHERE token>=? AND token<?" for _ in tokens)
         filtros.append(f"s.id IN ({seleccion})")
         parametros.extend(v for t in tokens for v in (t,t+chr(0x10ffff)))
@@ -150,9 +170,12 @@ def tarifa_cliente(tipo):
 
 def cotizacion(fila, tipo):
     tarifa = tarifa_cliente(tipo)
-    return {"servicio_id":fila["id"],"codigo":fila["codigo"],"concepto":fila["descripcion"] or fila["nombre"],
-            "unidad":fila["unidad"],"tarifa":tarifa,"precio":economia.euros(fila["precio_"+tarifa]) or None,
-            "tasa":economia.euros(fila["iva"]),"revision":fila["revision"]}
+    modalidad = fila["modalidad"]
+    return {"servicio_id":fila["id"],"codigo":fila["codigo"],
+            "concepto":fila["descripcion"] or fila["referencia_comercial"] or fila["nombre"],
+            "unidad":fila["unidad_comercial"],"tarifa":tarifa,"precio":economia.euros(fila["precio_"+tarifa]) or None,
+            "tasa":economia.euros(fila["iva"]),"revision":fila["revision"],"modalidad":modalidad,
+            "orientativa":bool(fila["origen_tarifa"]),"condiciones":fila["condiciones_comerciales"]}
 
 
 def preparar_lineas(db, entradas, anteriores, tipo, permite_ajuste):
@@ -187,7 +210,7 @@ def preparar_lineas(db, entradas, anteriores, tipo, permite_ajuste):
             snapshot = cotizacion(fila,tipo) | {"linea":uuid4().hex}
             if entrada.get("catalogo_tarifa",snapshot["tarifa"])!=snapshot["tarifa"]:
                 raise economia.Conflicto("Cambió el tipo de cliente. Selecciona de nuevo el servicio.")
-            referencia = snapshot["precio"]
+            referencia = None if snapshot["modalidad"] == "presupuesto" else snapshot["precio"]
         propuesto = entrada.get("precio")
         if propuesto in (None,""):
             if referencia is None:
@@ -332,9 +355,15 @@ def configurar(app, conexion):
             if anterior and (type(datos.get("revision")) is not int or datos["revision"]!=anterior["revision"]):
                 raise economia.Conflicto("Otro usuario modificó el servicio. Recarga sus datos antes de guardar.")
             actual = validar(db,datos,anterior)
-            if anterior and all(anterior[k]==v for k,v in actual.items()):
+            modalidad = datos.get("modalidad",anterior["modalidad"] if anterior else "fijo")
+            if not isinstance(modalidad,str) or modalidad not in MODALIDADES:
+                raise ValueError("Selecciona una modalidad de precio válida.")
+            if anterior and modalidad==anterior["modalidad"] and all(anterior[k]==v for k,v in actual.items()):
                 return jsonify(publicar(anterior))
             id_ = guardar(db,actual,anterior)
+            if modalidad != (anterior["modalidad"] if anterior else "fijo"):
+                db.execute("""INSERT INTO tarifa_condiciones(servicio_id,modalidad) VALUES (?,?)
+                              ON CONFLICT(servicio_id) DO UPDATE SET modalidad=excluded.modalidad""",(id_,modalidad))
             cambios = [(k,anterior[k] if anterior else None,actual[k]) for k in ("precio_publico","precio_taller","iva")
                        if actual[k] != (anterior[k] if anterior else None)]
             operacion = "crear_servicio" if not anterior else "modificar_tarifa" if cambios else "modificar_servicio"
@@ -357,12 +386,28 @@ def configurar(app, conexion):
         elegida = tarifa()
         with closing(conexion()) as db:
             servicios_ = filtrar(db,request.args,elegida)
-        filas=[["Código","Servicio","Categoría / subcategoría","Unidad","Base","IVA %","Total","Estado"]]
+        filas=[["Código","Servicio","Categoría / subcategoría","Unidad","Base","IVA %","Total","Estado y modalidad"]]
         for s in servicios_:
             base, total = s["precio_"+elegida], s["total_"+elegida]
-            filas.append([s["codigo"],s["nombre"]," / ".join(filter(None,[s["categoria"],s["subcategoria"]])),s["unidad"],
+            filas.append([s["codigo"],s["referencia_comercial"] or s["nombre"],
+                          " / ".join(filter(None,[s["categoria"],s["subcategoria"]])),s["unidad_comercial"],
                           economia.euros(base),economia.euros(s["iva"]),economia.euros(total),
-                          ("Activo" if s["activo"] else "Inactivo") + (" · Pendiente" if base is None else "")])
-        return economia.exportacion(formato,"Precios unitarios · "+TARIFAS[elegida],filas,[],"precios-"+elegida)
+                          " · ".join(filter(None,["Activo" if s["activo"] else "Inactivo",MODALIDADES[s["modalidad"]],
+                              "Pendiente" if base is None else "", "Orientativo" if s["origen_tarifa"] else ""]))])
+        notas = sorted({s["condiciones_comerciales"] for s in servicios_ if s["condiciones_comerciales"]})
+        if any(s["origen_tarifa"] for s in servicios_):
+            notas.insert(0,"Las tarifas identificadas como orientativas están pendientes de aprobación definitiva.")
+        return economia.exportacion(formato,"Precios unitarios · "+TARIFAS[elegida],filas,notas,"precios-"+elegida)
+
+    @app.cli.command("catalogo-importar-tarifas")
+    @click.argument("archivo",type=click.Path(exists=True,dir_okay=False,path_type=Path))
+    def importar_tarifas(archivo):
+        """Incorpora un lote comercial local y verifica un respaldo antes de escribir."""
+        from catalogo_lotes import importar_con_respaldo
+        try:
+            resultado = importar_con_respaldo(conexion,archivo)
+        except (ValueError,OSError,sqlite3.Error) as exc:
+            raise click.ClickException(str(exc)) from exc
+        click.echo(resultado)
 
     app.register_blueprint(bp)

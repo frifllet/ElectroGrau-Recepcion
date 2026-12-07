@@ -277,7 +277,7 @@ def configurar(app, conexion):
                 return jsonify(error="Orden no encontrada."),404
             tarifas = catalogo.filtrar(db,{"estado":"activos","q":request.args.get("q",""),"orden":"nombre"},
                                        catalogo.tarifa_cliente(tipo["tipo"]),limite=25)
-            return jsonify(servicios=[catalogo.cotizacion(s,tipo["tipo"])|{"nombre":s["nombre"]} for s in tarifas],
+            return jsonify(servicios=[catalogo.cotizacion(s,tipo["tipo"])|{"nombre":s["referencia_comercial"] or s["nombre"]} for s in tarifas],
                            ajustar="ajustar_tarifas" in g.economia)
 
     @bp.route("/api/economia/ordenes/<int:id_>",methods=["GET","PUT"])

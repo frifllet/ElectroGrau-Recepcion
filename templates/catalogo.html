@@ -9,7 +9,7 @@
   <link rel="icon" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=137">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/catalogo.css') }}?v=1">
-  <script defer src="{{ url_for('static', filename='js/catalogo.js') }}?v=1"></script>
+  <script defer src="{{ url_for('static', filename='js/catalogo.js') }}?v=2"></script>
 </head>
 <body data-editar="{{ 'si' if usuario.perfil == 'administrador' else 'no' }}">
 <main class="contenedor">
@@ -49,6 +49,8 @@
   <form id="catalogo-form">
     <div class="fila-titulo"><h2 id="catalogo-ficha-titulo">Ficha de servicio</h2><button class="boton-texto" type="button" data-cerrar>Cerrar</button></div>
     <p id="catalogo-ficha-fechas" class="secundario"></p>
+    <p id="catalogo-ficha-origen" class="secundario" hidden></p>
+    <p id="catalogo-ficha-condiciones" class="secundario" hidden></p>
     <div class="cuadricula">
       <label>Código<input name="codigo" maxlength="32" required></label>
       <label>Denominación<input name="nombre" maxlength="150" required></label>
@@ -57,6 +59,7 @@
       <label>Unidad de facturación<input name="unidad" list="catalogo-unidades" maxlength="40" required></label>
       <datalist id="catalogo-unidades"><option value="unidad"><option value="módulo"><option value="vehículo"><option value="hora"></datalist>
       <label>IVA %<input name="iva" inputmode="decimal" maxlength="6" required></label>
+      <label>Modalidad de precio<select name="modalidad"><option value="fijo">Fijo</option><option value="desde">Desde</option><option value="presupuesto">Sujeto a presupuesto</option></select></label>
       <label>Público sin IVA (€)<input name="precio_publico" inputmode="decimal" maxlength="12" placeholder="Sin determinar"><output id="ficha-total-publico"></output></label>
       <label>Taller sin IVA (€)<input name="precio_taller" inputmode="decimal" maxlength="12" placeholder="Sin determinar"><output id="ficha-total-taller"></output></label>
       <label class="campo-ancho">Descripción<textarea name="descripcion" maxlength="250"></textarea></label>

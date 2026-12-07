@@ -127,8 +127,10 @@ function lineaEco(datos={}, servicio=datos.catalogo){
     f.dataset.revision=servicio.revision;
     f.dataset.tarifa=servicio.tarifa;
     f.dataset.linea=servicio.linea || "";
-    f.append(textoEco("legend",servicio.codigo+" · "+servicio.unidad+" · "+
-      (servicio.tarifa==="taller" ? "Venta a talleres" : "Venta al público")));
+    const modalidad={desde:"Desde",presupuesto:"Sujeto a presupuesto"}[servicio.modalidad];
+    f.append(textoEco("legend",[servicio.codigo,servicio.unidad,
+      servicio.tarifa==="taller" ? "Venta a talleres" : "Venta al público",
+      modalidad,servicio.orientativa ? "Orientativa" : ""].filter(Boolean).join(" · ")));
   }
   const campos=[["tipo","Tipo",datos.tipo || opcionesEco.tipos[0]],
     ["concepto","Concepto",datos.concepto || ""],["cantidad","Cantidad",datos.cantidad || "1"],
@@ -189,20 +191,24 @@ function buscarServicios(){
       if(turno!==turnoServicio)return;
       const lista=$e("valor-coincidencias");
       for(const s of datos.servicios){
+        const manual=s.modalidad==="presupuesto" || s.precio===null;
         const boton=textoEco("button",s.codigo+" · "+s.nombre+" · "+
-          (s.precio===null ? "Sin determinar" : moneda.format(Number(s.precio))+" sin IVA"));
+          (s.modalidad==="presupuesto" ? "Sujeto a presupuesto" : s.precio===null ? "Sin determinar" :
+            (s.modalidad==="desde" ? "Desde " : "")+moneda.format(Number(s.precio))+" sin IVA")+
+          (s.orientativa ? " · Orientativa" : ""));
         boton.type="button";
         boton.addEventListener("click",()=>{
           const lineas=$e("eco-lineas").querySelectorAll("fieldset");
           if(lineas.length===1 && !lineas[0].dataset.servicio &&
              !lineas[0].querySelector('[name="concepto"]').value.trim() &&
              !lineas[0].querySelector('[name="precio"]').value.trim())lineas[0].remove();
-          lineaEco({concepto:s.concepto,precio:s.precio,tasa:s.tasa,tipo:s.unidad==="hora"?"mano de obra":"servicio"},s);
+          lineaEco({concepto:s.concepto,precio:manual ? null : s.precio,tasa:s.tasa,tipo:s.unidad.startsWith("hora")?"mano de obra":"servicio"},
+              manual ? {...s,precio:null} : s);
           campo.value="";
           cerrarServicios();
-          aviso.textContent=s.precio===null ? "Introduce el precio manual del servicio para esta orden." : "";
+          aviso.textContent=[manual ? "Introduce el precio manual para esta orden." : "",s.condiciones].filter(Boolean).join(" ");
           const linea=$e("eco-lineas").lastElementChild;
-          linea.querySelector(s.precio===null ? '[name="precio"]' : '[name="cantidad"]').focus();
+          linea.querySelector(manual ? '[name="precio"]' : '[name="cantidad"]').focus();
         });
         lista.append(boton);
       }

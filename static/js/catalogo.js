@@ -8,6 +8,7 @@ const eurosCatalogo = new Intl.NumberFormat("es-ES", {style:"currency",currency:
 const fechaCatalogo = new Intl.DateTimeFormat("es-ES", {dateStyle:"short",timeStyle:"short"});
 const tarifaCampos = {publico:"Público",taller:"Talleres"};
 const cambiosCampos = {precio_publico:"Público",precio_taller:"Talleres",iva:"IVA"};
+const modalidades = {fijo:"Fijo",desde:"Desde",presupuesto:"Sujeto a presupuesto"};
 let tarifa = "publico", servicioActual = null, consulta = 0, temporizador, peticion;
 let categorias = [], subcategorias = [];
 
@@ -81,7 +82,8 @@ function refrescar(demora = 0) {
       const datos = await apiCatalogo("servicios?" + params,"GET",undefined,peticion.signal);
       if (turno !== consulta) return;
       elCatalogo("catalogo-lista").replaceChildren(...datos.map(pintarServicio));
-      mensaje("catalogo-aviso",datos.length ? datos.length + " servicios" : "No hay servicios que coincidan.");
+      mensaje("catalogo-aviso",datos.length ? datos.length + (datos.length===1 ? " servicio" : " servicios")
+        : "No hay servicios que coincidan.");
     } catch (e) {
       if (turno === consulta) mensaje("catalogo-aviso",e.message,true);
     }
@@ -99,14 +101,19 @@ function pintarServicio(servicio) {
   nombre.addEventListener("click",() => abrirFicha(servicio));
   const titulo = textoCatalogo("h3","");
   titulo.append(nombre);
-  datos.append(titulo,textoCatalogo("p",servicio.unidad + (servicio.observaciones && !servicio.activo ? " · " + servicio.observaciones : ""),"secundario"));
+  datos.append(titulo,textoCatalogo("p",servicio.unidad_comercial + (servicio.observaciones && !servicio.activo ? " · " + servicio.observaciones : ""),"secundario"));
+  if (servicio.referencia_comercial && servicio.referencia_comercial!==servicio.nombre)
+    datos.append(textoCatalogo("p",servicio.referencia_comercial,"detalle"));
+  if (servicio.origen_tarifa) datos.append(textoCatalogo("p","Orientativa · Pendiente de aprobación definitiva","detalle"));
   const campo = "precio_" + tarifa, base = servicio[campo], total = servicio["total_" + tarifa];
   const precio = textoCatalogo("div","");
-  precio.append(textoCatalogo("p",base === null ? "Sin determinar" : importe(base) + " sin IVA · " + importe(total) + " con IVA",
+  const etiqueta = modalidades[servicio.modalidad];
+  precio.append(textoCatalogo("p",etiqueta + " · " + (base === null ? "Sin determinar" :
+    importe(base) + " sin IVA · " + importe(total) + " con IVA"),
     base === null ? "catalogo-pendiente" : "catalogo-importe"));
   if (admin) {
     const rapido = textoCatalogo("form","","catalogo-precio");
-    const etiqueta = textoCatalogo("label","Precio sin IVA (€)");
+    const rotulo = textoCatalogo("label","Precio sin IVA (€)");
     const entrada = document.createElement("input");
     entrada.value = decimal(base);
     entrada.inputMode = "decimal";
@@ -114,8 +121,8 @@ function pintarServicio(servicio) {
     entrada.placeholder = "Sin determinar";
     entrada.setAttribute("aria-label","Precio " + tarifaCampos[tarifa] + " de " + servicio.nombre);
     const boton = textoCatalogo("button","Guardar","boton-secundario");
-    etiqueta.append(entrada);
-    rapido.append(etiqueta,boton);
+    rotulo.append(entrada);
+    rapido.append(rotulo,boton);
     rapido.addEventListener("submit",async e => {
       e.preventDefault();
       if (boton.disabled) return;
@@ -143,11 +150,19 @@ async function abrirFicha(datos = null) {
   cambiarSubcategorias();
   form.elements.subcategoria_id.value = datos?.subcategoria_id ?? "";
   form.elements.iva.value = decimal(datos?.iva ?? 2100);
+  form.elements.modalidad.value = datos?.modalidad || "fijo";
   for (const campo of ["precio_publico","precio_taller"]) form.elements[campo].value = decimal(datos?.[campo] ?? null);
   for (const control of form.querySelectorAll("input,textarea,select")) control.disabled = !admin;
-  elCatalogo("catalogo-ficha-titulo").textContent = datos?.nombre || "Nuevo servicio";
+  elCatalogo("catalogo-ficha-titulo").textContent = datos?.referencia_comercial || datos?.nombre || "Nuevo servicio";
   elCatalogo("catalogo-ficha-fechas").textContent = datos
     ? "ID " + datos.id + " · Creado " + fechaLocal(datos.creado) + " · Modificado " + fechaLocal(datos.modificado) : "";
+  const origen = elCatalogo("catalogo-ficha-origen");
+  origen.hidden = !datos?.origen_tarifa;
+  origen.textContent = datos?.origen_tarifa
+    ? "Tarifa orientativa · Pendiente de aprobación definitiva · " + datos.origen_tarifa + " · " + fechaLocal(datos.fecha_tarifa) : "";
+  const condiciones = elCatalogo("catalogo-ficha-condiciones");
+  condiciones.hidden = !datos?.condiciones_comerciales;
+  condiciones.textContent = datos?.condiciones_comerciales || "";
   mensaje("catalogo-ficha-aviso","");
   pintarTotal();
   if (!ficha.open) ficha.showModal();

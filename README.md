@@ -162,3 +162,9 @@ Consulta la [guía de preparación, usuarios, HTTPS, copias y restauración](doc
 - Diseño adaptable a iPad en orientación vertical y horizontal. Los dos mosaicos nuevos utilizan ilustraciones SVG originales dentro del mismo estilo oscuro/lima. Se conservan las imágenes, nombres y acciones de las cuatro tarjetas existentes.
 - No se cambia el esquema SQLite ni se borra, migra o reinicia ninguna base de datos. Actualizar con `git pull origin main`, reiniciar Flask y recargar la web-app del iPad (si está en caché, cerrarla y volver a abrirla).
 - **Todavía exclusivamente pruebas con datos ficticios**: no hay permisos/usuarios dentro de la aplicación; el enlace a Laboratorio técnico desde el logotipo no es un mecanismo de autenticación. La conexión privada por Tailscale no sustituye los permisos internos.
+
+## V0.15.3 · Importar tarifas comerciales locales
+
+Con la aplicación detenida, configura la base y la clave de copias de la instalación y ejecuta `python -m flask --app app catalogo-importar-tarifas RUTA_DEL_LOTE.json`. El comando verifica una copia cifrada antes de preparar el esquema y aplica el lote en una transacción. Conserva el archivo del propietario en almacenamiento local excluido de Git.
+
+El JSON contiene `lote`, `origen` y una lista `referencias`. Cada referencia contiene `codigo`, `nombre`, `categoria`, `unidad`, `precio_taller` y `precio_publico` en euros sin IVA. Admite `equivalente` para reutilizar un código existente, `modalidad` (`fijo`, `desde` o `presupuesto`) y `condiciones`. Un identificador de lote aplicado con el mismo archivo no modifica las tarifas al reimportarlo.
