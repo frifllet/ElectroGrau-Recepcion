@@ -318,6 +318,28 @@
 .buscador-experiencia{background:#102527;border:1px solid #3e615b;border-radius:10px;padding:14px;margin-top:24px}
 .buscador-experiencia input{margin-bottom:8px}
 .enlace-adjunto{color:var(--lima);font-weight:700;overflow-wrap:anywhere}
+.archivo-vista-previa{display:block;width:auto;max-width:100%;max-height:50vh;object-fit:contain;margin:0 0 12px;border-radius:8px}
+select,input:is([type=date],[type=time],[type=datetime-local],[type=month],[type=week]){
+  color-scheme:dark;min-inline-size:0;max-inline-size:100%;min-block-size:44px
+}
+.agenda-edicion,.agenda-dia{min-width:0}
+.agenda-navegacion{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 8px}
+.agenda-navegacion h3{margin:0;text-align:center;text-transform:capitalize}
+.agenda-navegacion button{min-width:44px;min-height:44px;margin:0;padding:4px 10px}
+.agenda-calendario{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:3px;text-align:center}
+.agenda-calendario span{color:#abc0bb;font-weight:700}
+.agenda-calendario button{position:relative;min-width:0;min-height:44px;padding:4px 0 8px;border:1px solid #37504b;border-radius:6px;background:#172528;color:#edf9ed}
+.agenda-calendario .otro-mes{color:#abc0bb;background:#0b171a}
+.agenda-calendario [aria-current=date]{border-color:var(--lima)}
+.agenda-calendario [aria-pressed=true]{background:var(--lima);color:#101a18;font-weight:800}
+.agenda-calendario .con-citas::after{content:"";position:absolute;bottom:4px;left:calc(50% - 3px);width:6px;height:6px;border-radius:100%;background:var(--lima);pointer-events:none}
+.agenda-calendario .con-citas[aria-pressed=true]::after{background:#101a18}
+.agenda-semaforo{display:inline-block;width:12px;height:12px;margin-inline-start:8px;border-radius:50%;vertical-align:baseline}
+.agenda-semaforo[data-estado=Programada]{background:#ff6262}
+.agenda-semaforo[data-estado=Confirmada]{background:#ffab55}
+.agenda-semaforo[data-estado=Completada]{background:#65da89}
+.agenda-dia .agenda-cancelada{color:#e5efee;font-weight:800;letter-spacing:.05em}
+@media(max-width:720px){.agenda-dia{grid-row:1}}
 #archivo-form{display:grid;gap:12px;justify-items:start}
 #archivo-form input{max-width:100%}
 #entrega-form{margin:15px 0}
@@ -370,6 +392,16 @@
 .simbolo-modulo{color:var(--lima);font-size:30px}
 .etiqueta-proximamente{display:inline-block;color:#c5cfbd;border:1px solid #66766e;border-radius:99px;padding:6px 11px;font-size:11px;font-weight:700}
 .laboratorio-resultados{margin:14px 0 24px;max-height:360px}
+.lab-galeria{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px}
+.lab-archivo{margin-block:12px;min-width:0;overflow-wrap:anywhere}
+.lab-archivo p,#lab-vista-zip li{white-space:pre-wrap;overflow-wrap:anywhere}
+.lab-miniatura{display:block;width:100%;padding:0;border:0;border-radius:8px;overflow:hidden;background:#101411;cursor:zoom-in}
+.lab-miniatura img{display:block;width:100%;aspect-ratio:4/3;object-fit:contain}
+.lab-visor{width:min(94vw,1100px);max-height:92dvh;background:#101411;color:#f2f6ef;border:1px solid #879a76;border-radius:12px}
+.lab-visor::backdrop{background:rgba(0,0,0,.8)}
+.lab-visor figure{margin:12px 0 0;text-align:center}
+.lab-visor img{display:block;margin:auto;max-width:100%;max-height:72dvh;object-fit:contain}
+.lab-visor figcaption{padding:10px;overflow-wrap:anywhere}
 @media(min-width:1101px){
   .gran-boton{height:clamp(180px,23vh,270px)}
 }

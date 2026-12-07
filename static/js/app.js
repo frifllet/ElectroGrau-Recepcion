@@ -12,6 +12,11 @@ let guardandoOrden = false;
 let ultimoClienteConfirmado = null;
 let ultimoTipoConfirmado = null;
 let ordenActualId = null;
+let adjuntosOrden = [];
+let colaAdjuntos = [];
+let ordenDelSelector = null;
+let vistaPreviaAdjunto = null;
+let guardandoAdjunto = null;
 let origenOrden = null;
 let guardandoCambiosOrden = false;
 let ordenParaFirma = null;
@@ -30,6 +35,18 @@ const texto = (tag, content, cls) => {
   if (cls) node.className = cls;
   return node;
 };
+
+// Amplía la zona de apertura de fecha y hora sin cancelar la interacción nativa.
+document.addEventListener("click", e => {
+  const campo = e.target;
+  if (!e.isTrusted || !campo.matches?.("input:is([type=date],[type=time],[type=datetime-local],[type=month],[type=week])")
+      || campo.disabled || campo.readOnly || typeof campo.showPicker !== "function") return;
+  try {
+    campo.showPicker();
+  } catch {
+    // El navegador conserva su acción nativa cuando no admite la apertura programática.
+  }
+});
 async function solicitar(ruta, opciones) {
   const respuesta = await fetch(ruta, opciones);
   const datos = await respuesta.json();
@@ -80,11 +97,14 @@ el("cerrar-consultas").addEventListener("click", () => mostrar("inicio-panel"));
 document.querySelectorAll(".volver").forEach(b => b.addEventListener("click", () => mostrar("inicio-panel")));
 el("btn-estado").addEventListener("click", async () => {mostrar("estado"); await actualizar();});
 el("btn-clientes").addEventListener("click", () => vista("clientes"));
-el("abrir-agenda").addEventListener("click", () => {mostrar("agenda"); cargarAgenda();});
+el("abrir-agenda").addEventListener("click", abrirAgendaPrincipal);
 
 function abrirAgendaPrincipal(){
   mostrar("agenda");
-  cargarAgenda();
+  el("agenda-fecha").value = formatoFecha(new Date());
+  cambiarVistaAgenda("dia");
+  mostrarEditorCita();
+  cargarAgenda(true);
 }
 function abrirEmpresa(){
   mostrar("empresa-panel");
@@ -479,6 +499,12 @@ function marcarOrigenOrden() {
 }
 function mostrarDetalleOrden(datos) {
   const o=datos.orden;
+  if(ordenActualId!==o.id){
+    colaAdjuntos=[];
+    ordenDelSelector=null;
+    mostrarAdjuntoPendiente();
+    el("archivo-mensaje").textContent="";
+  }
   ordenActualId=o.id;
   el("orden-titulo").textContent="Orden "+o.numero;
   el("orden-cliente").textContent="Cliente: "+(o.cliente_nombre || o.cliente || "Cliente");
@@ -724,6 +750,7 @@ function pintarIntervenciones(items,total){
   });
 }
 function pintarArchivos(items){
+  adjuntosOrden=items;
   const l=el("archivos-lista");l.replaceChildren();
   if(!items.length)l.append(texto("p","No hay archivos adjuntos todavía.","vacio"));
   items.forEach(item=>{
@@ -732,9 +759,57 @@ function pintarArchivos(items){
     a.href="/api/ordenes/"+ordenActualId+"/adjuntos/"+item.id;
     a.textContent=item.nombre;a.className="enlace-adjunto";a.rel="noopener";
     c.append(a,texto("span",item.fecha+" · "+Math.ceil(item.tamano/1024)+" KB","detalle"));
+    if(item.descripcion)c.append(texto("p",item.descripcion));
     l.append(c);
   });
 }
+
+function mostrarAdjuntoPendiente(){
+  const pendiente=colaAdjuntos[0], imagen=el("archivo-vista-previa");
+  imagen.removeAttribute("src");
+  imagen.classList.add("oculto");
+  el("archivo-vista-no-disponible").classList.add("oculto");
+  if(vistaPreviaAdjunto)URL.revokeObjectURL(vistaPreviaAdjunto);
+  vistaPreviaAdjunto=null;
+  el("archivo-form").classList.toggle("oculto",!pendiente);
+  el("archivo-descripcion").value="";
+  if(!pendiente)return;
+  el("archivo-pendiente").textContent=pendiente.archivo.name+
+    (colaAdjuntos.length>1 ? " · "+colaAdjuntos.length+" pendientes" : "");
+  if(pendiente.foto){
+    vistaPreviaAdjunto=URL.createObjectURL(pendiente.archivo);
+    imagen.src=vistaPreviaAdjunto;
+  }
+}
+
+el("archivo-vista-previa").addEventListener("load",()=>{
+  if(vistaPreviaAdjunto)el("archivo-vista-previa").classList.remove("oculto");
+});
+el("archivo-vista-previa").addEventListener("error",()=>{
+  if(vistaPreviaAdjunto)el("archivo-vista-no-disponible").classList.remove("oculto");
+});
+for(const boton of document.querySelectorAll("[data-selector-archivo]")){
+  const selector=el(boton.dataset.selectorArchivo);
+  boton.addEventListener("click",()=>{
+    ordenDelSelector=ordenActualId;
+    selector.click();
+  });
+  selector.addEventListener("change",()=>{
+    const archivos=[...selector.files];
+    selector.value="";
+    if(ordenDelSelector!==ordenActualId || !ordenActualId || !archivos.length)return;
+    const yaHabiaAdjuntos=colaAdjuntos.length>0;
+    colaAdjuntos.push(...archivos.map(archivo=>({archivo,foto:selector.id!=="archivo-documento"})));
+    if(yaHabiaAdjuntos)el("archivo-pendiente").textContent=
+      colaAdjuntos[0].archivo.name+" · "+colaAdjuntos.length+" pendientes";
+    else mostrarAdjuntoPendiente();
+  });
+}
+el("archivo-omitir").addEventListener("click",()=>{
+  colaAdjuntos.shift();
+  mostrarAdjuntoPendiente();
+  el("archivo-mensaje").textContent="";
+});
 function pintarEntrega(entrega,estado){
   el("entrega-estado").textContent=entrega
     ?"Entregado el "+entrega.fecha+" a "+entrega.receptor
@@ -798,17 +873,31 @@ el("experiencia-buscar").addEventListener("input",async()=>{
   }catch(e){l.append(texto("p",e.message,"mensaje error"));}
 });
 el("archivo-form").addEventListener("submit",async e=>{
-  e.preventDefault();if(!ordenActualId)return;
-  const f=el("archivo-subir").files[0],m=el("archivo-mensaje");
-  if(!f){m.textContent="Elige un archivo.";m.className="mensaje error";return;}
-  const form=new FormData();form.append("archivo",f);
+  e.preventDefault();
+  const orden=ordenActualId, pendiente=colaAdjuntos[0], m=el("archivo-mensaje");
+  if(!orden || !pendiente || guardandoAdjunto)return;
+  const form=new FormData();
+  form.append("archivo",pendiente.archivo);
+  form.append("descripcion",el("archivo-descripcion").value);
+  guardandoAdjunto=pendiente;
+  for(const id of ["archivo-guardar","archivo-omitir","archivo-descripcion"])el(id).disabled=true;
+  m.textContent="Guardando adjunto…";m.className="mensaje";
   try{
-    await solicitar("/api/ordenes/"+ordenActualId+"/adjuntos",{method:"POST",body:form});
-    el("archivo-subir").value="";
-    const datos=await solicitar("/api/ordenes/"+ordenActualId);
-    pintarArchivos(datos.adjuntos);
-    m.textContent="Archivo incorporado a esta orden de prueba.";m.className="mensaje exito";
-  }catch(err){m.textContent=err.message;m.className="mensaje error";}
+    const adjunto=await solicitar("/api/ordenes/"+orden+"/adjuntos",{method:"POST",body:form});
+    if(ordenActualId===orden){
+      pintarArchivos([adjunto,...adjuntosOrden.filter(item=>item.id!==adjunto.id)]);
+      if(colaAdjuntos[0]===pendiente){
+        colaAdjuntos.shift();
+        mostrarAdjuntoPendiente();
+      }
+      m.textContent="Archivo guardado en esta orden.";m.className="mensaje exito";
+    }
+  }catch(err){
+    if(ordenActualId===orden){m.textContent=err.message;m.className="mensaje error";}
+  }finally{
+    guardandoAdjunto=null;
+    for(const id of ["archivo-guardar","archivo-omitir","archivo-descripcion"])el(id).disabled=false;
+  }
 });
 el("entrega-form").addEventListener("submit",async e=>{
   e.preventDefault();if(!ordenActualId)return;
@@ -935,37 +1024,268 @@ function fechaActual() {
 fechaActual();
 setInterval(fechaActual, 30000);
 const formatoFecha = (d) => [d.getFullYear(), String(d.getMonth()+1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
-el("agenda-fecha").value = formatoFecha(new Date());
-el("agenda-fecha").addEventListener("change", cargarAgenda);
-async function cargarAgenda() {
-  const fecha = el("agenda-fecha").value;
+const camposCita = {
+  fecha:"agenda-fecha-cita", hora:"agenda-hora", nombre:"agenda-nombre",
+  vehiculo:"agenda-vehiculo", concepto:"agenda-concepto",
+  observaciones:"agenda-observaciones", estado:"agenda-estado"
+};
+let citaEnEdicion = null;
+let guardandoCita = false;
+let consultaAgenda = 0;
+let vistaAgenda = "dia";
+let citasCargadas = null;
+let ultimoDiaAgenda = formatoFecha(new Date());
+const fechaLocalAgenda = fecha => new Date(fecha+"T12:00:00");
+const formatoDiaAgenda = new Intl.DateTimeFormat("es-ES",{weekday:"long",day:"numeric",month:"long"});
+const formatoMesAgenda = new Intl.DateTimeFormat("es-ES",{month:"long",year:"numeric"});
+const botonesVistaAgenda = document.querySelectorAll("[data-vista-agenda]");
+function desplazarDia(fecha, dias) {
+  const copia = new Date(fecha);
+  copia.setDate(copia.getDate()+dias);
+  return copia;
+}
+const lunesAgenda = fecha => desplazarDia(fecha, -((fecha.getDay()+6)%7));
+
+function cambiarVistaAgenda(vista) {
+  vistaAgenda = vista;
+  for (const boton of botonesVistaAgenda) {
+    const activa = boton.dataset.vistaAgenda === vista;
+    boton.setAttribute("aria-pressed", activa);
+    boton.classList.toggle("boton-principal", activa);
+    boton.classList.toggle("boton-secundario", !activa);
+  }
+}
+
+el("agenda-fecha").value = ultimoDiaAgenda;
+el("agenda-fecha-cita").value = el("agenda-fecha").value;
+function seleccionarDiaAgenda(fecha, verDia = true) {
   if (!fecha) return;
+  el("agenda-fecha").value = fecha;
+  if (!citaEnEdicion) el("agenda-fecha-cita").value = el("agenda-fecha").value;
+  if (verDia) cambiarVistaAgenda("dia");
+  cargarAgenda();
+}
+el("agenda-fecha").addEventListener("change", () => {
+  const campo = el("agenda-fecha");
+  if (!campo.value) campo.value = ultimoDiaAgenda;
+  seleccionarDiaAgenda(campo.value);
+});
+el("agenda-fecha-cita").addEventListener("change", () => {
+  const estado = el("agenda-estado");
+  if (citaEnEdicion?.estado === "Cancelada" && estado.value === "Cancelada" &&
+      el("agenda-fecha-cita").value && el("agenda-fecha-cita").value !== citaEnEdicion.fecha) {
+    estado.value = "Programada";
+  }
+});
+for (const boton of botonesVistaAgenda) boton.addEventListener("click", () => {
+  cambiarVistaAgenda(boton.dataset.vistaAgenda);
+  cargarAgenda();
+});
+function cambiarMesAgenda(salto) {
+  const fecha = fechaLocalAgenda(el("agenda-fecha").value);
+  const mes = new Date(fecha.getFullYear(),fecha.getMonth()+salto,1,12);
+  const ultimo = new Date(mes.getFullYear(),mes.getMonth()+1,0,12).getDate();
+  mes.setDate(Math.min(fecha.getDate(),ultimo));
+  seleccionarDiaAgenda(formatoFecha(mes),false);
+}
+el("agenda-mes-anterior").addEventListener("click", () => cambiarMesAgenda(-1));
+el("agenda-mes-siguiente").addEventListener("click", () => cambiarMesAgenda(1));
+el("agenda-calendario").addEventListener("click", e => {
+  const boton = e.target.closest("button[data-fecha]");
+  if (boton) seleccionarDiaAgenda(boton.dataset.fecha);
+});
+
+function mostrarEditorCita(cita = null) {
+  citaEnEdicion = cita;
+  el("agenda-form").reset();
+  el("agenda-fecha-cita").value = el("agenda-fecha").value;
+  if (cita) {
+    for (const [campo, id] of Object.entries(camposCita)) el(id).value = cita[campo] ?? "";
+    el("agenda-hora").value = cita.hora.split(":").map(parte => parte.padStart(2,"0")).join(":");
+  }
+  el("agenda-editor-titulo").textContent = cita ? "Editar cita" : "Programar una entrada ficticia";
+  el("guardar-cita").textContent = cita ? "Guardar cambios" : "Añadir cita de prueba";
+  el("agenda-salir-edicion").classList.toggle("oculto", !cita);
+  el("agenda-cancelar-cita").classList.toggle("oculto", !cita || cita.estado === "Cancelada");
+  el("agenda-eliminar-cita").classList.toggle("oculto", !cita);
+}
+
+function pintarCalendario(fecha, inicio, fin, dias) {
+  const calendario = el("agenda-calendario");
+  const foco = calendario.contains(document.activeElement) ? document.activeElement.dataset.fecha : null;
+  const hoy = formatoFecha(new Date());
+  calendario.replaceChildren();
+  el("agenda-mes-titulo").textContent = formatoMesAgenda.format(fecha);
+  for (let dia = inicio; dia <= fin; dia = desplazarDia(dia,1)) {
+    const clave = formatoFecha(dia);
+    const boton = texto("button", dia.getDate());
+    const previstas = dias.get(clave)?.filter(c => c.estado !== "Cancelada").length ?? 0;
+    boton.type = "button";
+    boton.dataset.fecha = clave;
+    boton.classList.toggle("otro-mes", dia.getMonth() !== fecha.getMonth());
+    boton.classList.toggle("con-citas", previstas > 0);
+    boton.setAttribute("aria-pressed", clave === formatoFecha(fecha));
+    if (clave === hoy) boton.setAttribute("aria-current","date");
+    boton.setAttribute("aria-label", formatoDiaAgenda.format(dia)+(previstas ? " · "+previstas+" citas programadas" : ""));
+    calendario.append(boton);
+    if (clave === foco) boton.focus({preventScroll:true});
+  }
+}
+
+function tarjetaCita(c) {
+  const bloque = texto("article", "", "orden");
+  if (c.estado === "Cancelada") {
+    bloque.append(texto("strong",c.nombre), texto("p","CANCELADA","agenda-cancelada"));
+  } else {
+    const nombre = texto("strong", "");
+    const indicador = texto("span", "", "agenda-semaforo");
+    indicador.dataset.estado = c.estado;
+    indicador.setAttribute("aria-hidden","true");
+    nombre.append(c.hora+" · "+c.nombre, indicador);
+    bloque.append(nombre, texto("p",c.estado,"detalle"));
+    if (c.vehiculo) bloque.append(texto("p",c.vehiculo));
+    bloque.append(texto("p",c.concepto));
+    if (c.observaciones) bloque.append(texto("p",c.observaciones));
+  }
+  const editar = texto("button","Editar cita","boton-secundario");
+  editar.type = "button";
+  editar.addEventListener("click", () => {
+    if (guardandoCita) return;
+    mostrarEditorCita(c);
+    el("agenda-mensaje").textContent = "";
+    el("agenda-editor-titulo").scrollIntoView({block:"start"});
+    el("agenda-editor-titulo").focus({preventScroll:true});
+  });
+  bloque.append(editar);
+  return bloque;
+}
+
+function pintarCitasAgenda(fecha, dias) {
   const lista = el("agenda-lista");
   lista.replaceChildren();
-  el("agenda-dia-titulo").textContent = "Citas previstas · " + new Date(fecha+"T12:00:00").toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"long"});
-  try {
-    const citas = await solicitar("/api/agenda?fecha="+encodeURIComponent(fecha));
-    if (!citas.length) lista.append(texto("p","No hay citas previstas para este día.","vacio"));
-    citas.forEach(c => {
-      const bloque=document.createElement("article");
-      bloque.className="orden";
-      bloque.append(texto("strong",c.hora+" · "+c.nombre));
-      bloque.append(texto("p",c.concepto));
-      lista.append(bloque);
-    });
-  } catch(e) {lista.append(texto("p",e.message,"mensaje error"));}
+  const mensual = vistaAgenda === "mes";
+  const semanal = vistaAgenda === "semana";
+  const lunes = lunesAgenda(fecha), domingo = desplazarDia(lunes,6);
+  const inicio = mensual ? new Date(fecha.getFullYear(),fecha.getMonth(),1,12) : semanal ? lunes : fecha;
+  const fin = mensual ? new Date(fecha.getFullYear(),fecha.getMonth()+1,0,12) : semanal ? domingo : fecha;
+  el("agenda-dia-titulo").textContent = mensual ? "Citas · " + formatoMesAgenda.format(fecha) : semanal
+    ? "Semana del " + formatoDiaAgenda.format(lunes) + " al " + formatoDiaAgenda.format(domingo)
+    : "Citas · " + formatoDiaAgenda.format(fecha);
+  if (!dias) {
+    lista.append(texto("p","Cargando citas…","vacio"));
+    return;
+  }
+  for (let dia = inicio; dia <= fin; dia = desplazarDia(dia,1)) {
+    const citas = dias.get(formatoFecha(dia)) ?? [];
+    if (!citas.length) continue;
+    if (mensual || semanal) lista.append(texto("h4",formatoDiaAgenda.format(dia)));
+    lista.append(...citas.map(tarjetaCita));
+  }
+  if (!lista.childElementCount) lista.append(texto("p",
+    mensual ? "No hay citas programadas para este mes" :
+      semanal ? "No hay citas programadas para esta semana" : "No hay citas programadas para este día","vacio"));
 }
-el("guardar-cita").addEventListener("click", async () => {
-  const m=el("agenda-mensaje");
+
+async function cargarAgenda(forzar = false) {
+  const seleccion = el("agenda-fecha").value;
+  if (!seleccion) return;
+  ultimoDiaAgenda = seleccion;
+  const fecha = fechaLocalAgenda(seleccion);
+  const primero = new Date(fecha.getFullYear(),fecha.getMonth(),1,12);
+  const ultimo = new Date(fecha.getFullYear(),fecha.getMonth()+1,0,12);
+  const inicio = lunesAgenda(primero), fin = desplazarDia(lunesAgenda(ultimo),6);
+  const consulta = new URLSearchParams({desde:formatoFecha(inicio),hasta:formatoFecha(fin)}).toString();
+  const turno = ++consultaAgenda;
+  el("agenda-error-calendario").textContent = "";
+  if (!forzar && citasCargadas?.consulta === consulta) {
+    pintarCalendario(fecha,inicio,fin,citasCargadas.dias);
+    pintarCitasAgenda(fecha,citasCargadas.dias);
+    return;
+  }
+  citasCargadas = null;
+  pintarCalendario(fecha,inicio,fin,new Map());
+  pintarCitasAgenda(fecha,null);
   try {
-    const cita=await solicitar("/api/agenda",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({fecha:el("agenda-fecha").value,hora:el("agenda-hora").value,
-        nombre:el("agenda-nombre").value,concepto:el("agenda-concepto").value})});
-    m.textContent="Cita ficticia añadida para las "+cita.hora+".";
-    m.style.color="#c9fc93";
-    el("agenda-nombre").value="";
-    el("agenda-concepto").value="";
-    await cargarAgenda();
-  } catch(e) {m.textContent=e.message;m.style.color="#ff9797";}
+    const citas = await solicitar("/api/agenda?"+consulta);
+    if (turno !== consultaAgenda) return;
+    const dias = new Map();
+    for (const cita of citas) {
+      if (!dias.has(cita.fecha)) dias.set(cita.fecha,[]);
+      dias.get(cita.fecha).push(cita);
+    }
+    citasCargadas = {consulta,dias};
+    pintarCalendario(fecha,inicio,fin,dias);
+    pintarCitasAgenda(fecha,dias);
+  } catch (e) {
+    if (turno !== consultaAgenda) return;
+    el("agenda-lista").replaceChildren();
+    el("agenda-error-calendario").textContent = e.message;
+  }
+}
+
+function confirmarAccionCita(accion, cita) {
+  const dialogo = el("agenda-confirmacion");
+  el("agenda-confirmacion-titulo").textContent = accion + " cita";
+  el("agenda-confirmacion-cita").textContent = cita.nombre + " · " +
+    new Date(cita.fecha+"T12:00:00").toLocaleDateString("es-ES") + " · " + cita.hora;
+  dialogo.returnValue = "";
+  dialogo.showModal();
+  return new Promise(resolve => {
+    dialogo.addEventListener("close", () => resolve(dialogo.returnValue === "confirmar"), {once:true});
+  });
+}
+
+async function modificarAgenda(metodo, datos, id, mensajeExito) {
+  if (guardandoCita) return;
+  guardandoCita = true;
+  const controles = el("agenda-form").querySelectorAll("input, textarea, select, button");
+  controles.forEach(control => { control.disabled = true; });
+  const m = el("agenda-mensaje");
+  m.textContent = "";
+  try {
+    const opciones = {method:metodo};
+    if (datos) {
+      opciones.headers = {"Content-Type":"application/json"};
+      opciones.body = JSON.stringify(datos);
+    }
+    const cita = await solicitar("/api/agenda" + (id ? "/"+id : ""), opciones);
+    if (cita.fecha) el("agenda-fecha").value = cita.fecha;
+    mostrarEditorCita();
+    m.textContent = mensajeExito;
+    m.className = "mensaje exito";
+    await cargarAgenda(true);
+  } catch(e) {
+    m.textContent = e.message;
+    m.className = "mensaje error";
+  } finally {
+    guardandoCita = false;
+    controles.forEach(control => { control.disabled = false; });
+  }
+}
+
+el("agenda-form").addEventListener("submit", async e => {
+  e.preventDefault();
+  if (guardandoCita) return;
+  const cita = citaEnEdicion;
+  const datos = Object.fromEntries(Object.entries(camposCita).map(([campo,id]) => [campo, el(id).value]));
+  if (datos.estado === "Cancelada" && cita?.estado !== "Cancelada" &&
+      !await confirmarAccionCita("Cancelar", datos)) return;
+  await modificarAgenda(cita ? "PUT" : "POST", datos, cita?.id, cita ? "Cambios guardados." : "Cita añadida.");
+});
+el("agenda-salir-edicion").addEventListener("click", () => {
+  mostrarEditorCita();
+  el("agenda-mensaje").textContent = "";
+});
+el("agenda-cancelar-cita").addEventListener("click", async () => {
+  const cita = citaEnEdicion;
+  if (cita && await confirmarAccionCita("Cancelar", cita)) {
+    await modificarAgenda("PUT", {estado:"Cancelada"}, cita.id, "Cita cancelada.");
+  }
+});
+el("agenda-eliminar-cita").addEventListener("click", async () => {
+  const cita = citaEnEdicion;
+  if (cita && await confirmarAccionCita("Eliminar definitivamente", cita)) {
+    await modificarAgenda("DELETE", null, cita.id, "Cita eliminada.");
+  }
 });
 actualizar().catch(console.error);

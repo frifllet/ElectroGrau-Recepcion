@@ -70,6 +70,65 @@ def test_agenda_persistente(cliente_api):
     assert citas[0]["hora"] == "09:00"
 
 
+def test_agenda_editar_mover_cancelar_y_eliminar(cliente_api):
+    coleccion = "/api/agenda"
+    original = cliente_api.post(coleccion, json={
+        "fecha": "2027-02-05", "hora": "09:00", "nombre": "Taller ficticio", "concepto": "Revisión",
+    }).json
+    ruta = f"{coleccion}/{original['id']}"
+    assert original["estado"] == "Programada"
+    cambios = {"fecha": "2027-02-06", "hora": "16:30", "nombre": "Otro taller ficticio",
+               "concepto": "Inspección", "vehiculo": "Vehículo de prueba", "observaciones": "Usar la entrada lateral",
+               "estado": "Confirmada"}
+    for _ in range(2):
+        guardada = cliente_api.put(ruta, json=cambios)
+        assert guardada.status_code == 200 and guardada.json == {"id": original["id"], **cambios}
+    assert cliente_api.get(coleccion, query_string={"fecha": original["fecha"]}).json == []
+    assert cliente_api.get(coleccion, query_string={"fecha": cambios["fecha"]}).json == [guardada.json]
+    for invalido in ({"estado": "Inventada"}, {"hora": "16:30xyz"}, {"fecha": "2027-02-31"}, {"nombre": " "}):
+        assert cliente_api.put(ruta, json=invalido).status_code == 400
+    cancelada = cliente_api.put(ruta, json={"estado": "Cancelada"}).json
+    assert cancelada == {**guardada.json, "estado": "Cancelada"}
+    vecina = cliente_api.post(coleccion, json={**cambios, "nombre": "Otra cita"}).json
+    assert cliente_api.delete(ruta).status_code == 200
+    assert cliente_api.get(coleccion, query_string={"fecha": cambios["fecha"]}).json == [vecina]
+    assert cliente_api.delete(ruta).status_code == 404
+    assert cliente_api.put(ruta, json=cambios).status_code == 404
+
+
+def test_agenda_migra_citas_de_version_anterior(cliente_api):
+    with modulo.conexion() as db:
+        db.execute("DROP TABLE citas")
+        db.execute("""CREATE TABLE citas (id INTEGER PRIMARY KEY AUTOINCREMENT, fecha TEXT NOT NULL,
+                                         hora TEXT NOT NULL, nombre TEXT NOT NULL, concepto TEXT NOT NULL)""")
+        db.execute("INSERT INTO citas VALUES (7,'2027-02-05','9:00','Taller antiguo','Trabajo original')")
+    modulo.inicializar()
+    modulo.inicializar()
+    cita, = cliente_api.get("/api/agenda?fecha=2027-02-05").json
+    assert cita == {"id": 7, "fecha": "2027-02-05", "hora": "9:00", "nombre": "Taller antiguo",
+                    "concepto": "Trabajo original", "vehiculo": "", "observaciones": "", "estado": "Programada"}
+    guardada = cliente_api.put("/api/agenda/7", json={"observaciones": "Nueva nota"}).json
+    assert guardada == {**cita, "hora": "09:00", "observaciones": "Nueva nota"}
+
+
+def test_agenda_intervalo_inclusivo_cronologico(cliente_api):
+    with modulo.conexion() as db:
+        db.executemany("INSERT INTO citas(fecha,hora,nombre,concepto) VALUES (?,?,?,?)", [
+            ("2027-01-31", "14:00", "Domingo", "Fuera"),
+            ("2027-02-01", "10:00", "Segunda", "Prueba"),
+            ("2027-02-01", "9:9", "Primera", "Prueba"),
+            ("2027-02-07", "08:00", "Última", "Prueba"),
+            ("2027-02-08", "08:00", "Lunes", "Fuera"),
+        ])
+    r = cliente_api.get("/api/agenda", query_string={"desde": "2027-02-01", "hasta": "2027-02-07"})
+    assert r.status_code == 200
+    assert [c["nombre"] for c in r.json] == ["Primera", "Segunda", "Última"]
+    assert [c["nombre"] for c in cliente_api.get("/api/agenda?fecha=2027-02-01").json] == ["Primera", "Segunda"]
+    assert cliente_api.get("/api/agenda?desde=2027-02-01&hasta=2027-03-14").status_code == 200
+    assert cliente_api.get("/api/agenda?desde=2027-02-01&hasta=2027-03-15").status_code == 400
+    assert cliente_api.get("/api/agenda?desde=2027-02-08&hasta=2027-02-01").status_code == 400
+
+
 def test_rechazar_entradas_invalidas(cliente_api):
     assert cliente_api.post("/api/clientes", json={"nombre": ""}).status_code == 400
     assert cliente_api.post("/api/ordenes", json={"cliente_id": "abc"}).status_code == 400
@@ -373,10 +432,23 @@ def test_v012_adjuntos_y_entrega(cliente_api):
     url = f"/api/ordenes/{o['id']}"
     img = b"\x89PNG\r\n\x1a\n" + b"x" * 100
     r = cliente_api.post(url + "/adjuntos",
-        data={"archivo": (BytesIO(img), "placa.png")}, content_type="multipart/form-data")
+        data={"archivo": (BytesIO(img), "placa.png"), "descripcion": "Vista del conector"},
+        content_type="multipart/form-data")
     assert r.status_code == 201
     adj = r.get_json()
+    assert adj["descripcion"] == "Vista del conector"
     assert cliente_api.get(url + f"/adjuntos/{adj['id']}").data == img
+    doc = cliente_api.post(url + "/adjuntos", data={"archivo": (BytesIO(b"medicion,valor\n"), "mediciones.csv")})
+    assert doc.status_code == 201 and doc.json["descripcion"] == ""
+    heic = b"\x00\x00\x00\x18ftypheic\x00\x00\x00\x00mif1heic"
+    foto_apple = cliente_api.post(url + "/adjuntos", data={"archivo": (BytesIO(heic), "captura.HEIC")})
+    assert foto_apple.status_code == 201
+    assert cliente_api.get(url + f"/adjuntos/{foto_apple.json['id']}").data == heic
+    assert cliente_api.post(url + "/adjuntos",
+        data={"archivo": (BytesIO(b"MZ"), "ejecutable.exe")}).status_code == 400
+    adjuntos = cliente_api.get(url).json["adjuntos"]
+    assert [a["nombre"] for a in adjuntos] == ["captura.HEIC", "mediciones.csv", "placa.png"]
+    assert adjuntos[-1]["descripcion"] == "Vista del conector"
     assert cliente_api.post(url+"/entrega", json={"receptor":"Persona"}).status_code == 400
     assert cliente_api.put(url,json={"estado":"Finalizado","referencia":"ECU",
         "descripcion":"Reparar"}).status_code == 200

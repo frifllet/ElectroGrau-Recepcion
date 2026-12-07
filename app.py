@@ -4,22 +4,34 @@ ATENCIÓN: todavía NO apta para datos personales reales:
 faltan autenticación, permisos, copias de seguridad verificadas y revisión RGPD.
 """
 from datetime import datetime, date
+from contextlib import contextmanager
 from pathlib import Path
 from hashlib import sha256
+from io import BytesIO
 from decimal import Decimal, InvalidOperation
-from uuid import uuid4
+from uuid import NAMESPACE_URL, uuid4, uuid5
+from zipfile import BadZipFile, ZipFile
 import base64
 import json
+import os
 import sqlite3
 import unicodedata
-from flask import Flask, render_template, request, jsonify, send_from_directory, abort, render_template_string
+from flask import Blueprint, Flask, render_template, request, jsonify, send_from_directory, abort, render_template_string
+from werkzeug.exceptions import RequestEntityTooLarge
 
 import laboratorio as lab
+import laboratorio_archivos as lab_archivos
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 app.config.setdefault("DATABASE", str(Path(__file__).resolve().parent / "instance" / "electrograu_demo.sqlite3"))
+app.config["DATABASE"] = os.environ.get("ELECTROGRAU_DATABASE", app.config["DATABASE"])
+app.config["LAB_ARCHIVOS"] = os.environ.get("ELECTROGRAU_LAB_ARCHIVOS")
+app.config["LAB_MAX_ARCHIVO"] = int(os.environ.get("ELECTROGRAU_LAB_MAX_ARCHIVO", 32 * 1024**2))
+app.config["LAB_MAX_ZIP"] = int(os.environ.get("ELECTROGRAU_LAB_MAX_ZIP", 64 * 1024**2))
+app.config["LAB_MAX_EXPANDIDO"] = int(os.environ.get("ELECTROGRAU_LAB_MAX_EXPANDIDO", 128 * 1024**2))
+app.config["LAB_MAX_ENTRADAS"] = int(os.environ.get("ELECTROGRAU_LAB_MAX_ENTRADAS", 100))
 TIPOS_CLIENTE = {"particular", "taller", "empresa"}
 TIPOS_ORDEN = {"vehiculo": "Vehículo", "modulo": "Módulo electrónico"}
 ESTADOS_ORDEN = {"Recibido", "En proceso", "Finalizado", "Archivado"}
@@ -71,7 +83,10 @@ def inicializar():
             fecha TEXT NOT NULL,
             hora TEXT NOT NULL,
             nombre TEXT NOT NULL,
-            concepto TEXT NOT NULL
+            concepto TEXT NOT NULL,
+            vehiculo TEXT NOT NULL DEFAULT '',
+            observaciones TEXT NOT NULL DEFAULT '',
+            estado TEXT NOT NULL DEFAULT 'Programada'
         );
         CREATE INDEX IF NOT EXISTS idx_citas_fecha ON citas(fecha, hora);
         CREATE TABLE IF NOT EXISTS objetos(
@@ -129,7 +144,8 @@ def inicializar():
             fecha TEXT NOT NULL,
             nombre TEXT NOT NULL,
             archivo TEXT NOT NULL UNIQUE,
-            tamano INTEGER NOT NULL
+            tamano INTEGER NOT NULL,
+            descripcion TEXT NOT NULL DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS entregas(
             orden_id INTEGER PRIMARY KEY REFERENCES ordenes(id),
@@ -144,6 +160,16 @@ def inicializar():
         columnas = {fila["name"] for fila in db.execute("PRAGMA table_info(ordenes)")}
         if "objeto_id" not in columnas:
             db.execute("ALTER TABLE ordenes ADD COLUMN objeto_id INTEGER REFERENCES objetos(id)")
+        columnas_adjuntos = {fila["name"] for fila in db.execute("PRAGMA table_info(adjuntos)")}
+        if "descripcion" not in columnas_adjuntos:
+            db.execute("ALTER TABLE adjuntos ADD COLUMN descripcion TEXT NOT NULL DEFAULT ''")
+        columnas_citas = {fila["name"] for fila in db.execute("PRAGMA table_info(citas)")}
+        if "vehiculo" not in columnas_citas:
+            db.execute("ALTER TABLE citas ADD COLUMN vehiculo TEXT NOT NULL DEFAULT ''")
+        if "observaciones" not in columnas_citas:
+            db.execute("ALTER TABLE citas ADD COLUMN observaciones TEXT NOT NULL DEFAULT ''")
+        if "estado" not in columnas_citas:
+            db.execute("ALTER TABLE citas ADD COLUMN estado TEXT NOT NULL DEFAULT 'Programada'")
 
 
 def limpio(valor, limite):
@@ -648,36 +674,86 @@ def buscar_experiencia():
     return jsonify(filtradas[:40])
 
 
+FIRMAS_ADJUNTO = {
+    ".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff",
+    ".gif": b"GIF8", ".pdf": b"%PDF-", ".rtf": b"{\\rtf",
+}
+DOCUMENTOS_ADJUNTO = {
+    ".docx": "word/document.xml", ".xlsx": "xl/workbook.xml", ".pptx": "ppt/presentation.xml",
+    ".odt": "application/vnd.oasis.opendocument.text", ".ods": "application/vnd.oasis.opendocument.spreadsheet",
+    ".odp": "application/vnd.oasis.opendocument.presentation",
+}
+MAX_ADJUNTO = 8 * 1024**2
+
+
+def formato_adjunto_valido(extension, contenido):
+    if extension in FIRMAS_ADJUNTO:
+        return contenido.startswith(FIRMAS_ADJUNTO[extension])
+    if extension == ".webp":
+        return contenido.startswith(b"RIFF") and contenido[8:12] == b"WEBP"
+    if extension in {".heic", ".heif", ".avif"}:
+        marcas = {".heic": {b"heic", b"heix", b"hevc", b"hevx"},
+                  ".heif": {b"mif1", b"msf1", b"heic", b"heix"}, ".avif": {b"avif", b"avis"}}
+        fin = int.from_bytes(contenido[:4], "big")
+        if contenido[4:8] != b"ftyp" or not 16 <= fin <= min(1024, len(contenido)):
+            return False
+        marcas_archivo = {contenido[8:12], *(contenido[i:i+4] for i in range(16, fin, 4))}
+        return bool(marcas[extension] & marcas_archivo)
+    if extension in {".txt", ".csv"}:
+        return b"\x00" not in contenido or contenido.startswith((b"\xff\xfe", b"\xfe\xff"))
+    if extension in DOCUMENTOS_ADJUNTO:
+        try:
+            with ZipFile(BytesIO(contenido)) as paquete:
+                requisito = DOCUMENTOS_ADJUNTO[extension]
+                if extension.startswith(".od"):
+                    tipo = paquete.getinfo("mimetype")
+                    return tipo.file_size == len(requisito) and paquete.read(tipo) == requisito.encode("ascii")
+                return "[Content_Types].xml" in paquete.namelist() and requisito in paquete.namelist()
+        except (BadZipFile, KeyError, RuntimeError, NotImplementedError):
+            return False
+    return False
+
+
 @app.post("/api/ordenes/<int:orden_id>/adjuntos")
 def subir_adjunto(orden_id):
-    f = request.files.get("archivo")
+    request.max_content_length = MAX_ADJUNTO + 64 * 1024
+    try:
+        f = request.files.get("archivo")
+    except RequestEntityTooLarge:
+        return jsonify(error="El archivo supera el límite de 8 MiB."), 413
     if not f or not f.filename:
         return jsonify({"error": "Selecciona un archivo."}), 400
-    nombre = Path(f.filename.replace("\\\\", "/")).name[:120]
-    extension = Path(nombre).suffix.lower()
-    permitidas = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff",
-                  ".jpeg": b"\xff\xd8\xff", ".webp": b"RIFF", ".pdf": b"%PDF-"}
-    if extension not in permitidas:
-        return jsonify({"error": "Solo imágenes PNG/JPG/WebP y PDF (máximo 8 MB)."}), 400
-    contenido = f.read(8 * 1024 * 1024 + 1)
-    if not contenido or len(contenido) > 8 * 1024 * 1024 or not contenido.startswith(permitidas[extension]):
-        return jsonify({"error": "Archivo vacío, demasiado grande o formato no válido."}), 400
-    with conexion() as db:
-        if not db.execute("SELECT id FROM ordenes WHERE id=?", (orden_id,)).fetchone():
-            return jsonify({"error": "Orden no encontrada."}), 404
-        ruta = Path(app.config["DATABASE"]).parent / "adjuntos_demo"
-        ruta.mkdir(parents=True, exist_ok=True)
-        archivo = uuid4().hex + extension
-        destino = ruta / archivo
-        destino.write_bytes(contenido)
-        try:
-            cur = db.execute("INSERT INTO adjuntos(orden_id,fecha,nombre,archivo,tamano) VALUES(?,?,?,?,?)",
-                (orden_id, datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-                 nombre, archivo, len(contenido)))
-        except Exception:
+    ruta_nombre = Path(f.filename.replace("\\", "/"))
+    sufijo = ruta_nombre.suffix
+    nombre = ruta_nombre.stem[:max(0, 120 - len(sufijo))] + sufijo
+    extension = sufijo.lower()
+    descripcion = request.form.get("descripcion", "").strip()
+    if len(descripcion) > 1000:
+        return jsonify(error="La descripción admite hasta 1000 caracteres."), 400
+    contenido = f.read(MAX_ADJUNTO + 1)
+    if len(contenido) > MAX_ADJUNTO:
+        return jsonify(error="El archivo supera el límite de 8 MiB."), 413
+    if not contenido or not formato_adjunto_valido(extension, contenido):
+        return jsonify(error="El archivo está vacío o su formato no es compatible."), 400
+    destino = None
+    try:
+        with conexion() as db:
+            if not db.execute("SELECT id FROM ordenes WHERE id=?", (orden_id,)).fetchone():
+                return jsonify({"error": "Orden no encontrada."}), 404
+            ruta = Path(app.config["DATABASE"]).parent / "adjuntos_demo"
+            ruta.mkdir(parents=True, exist_ok=True)
+            archivo = uuid4().hex + extension
+            destino = ruta / archivo
+            destino.write_bytes(contenido)
+            cur = db.execute(
+                "INSERT INTO adjuntos(orden_id,fecha,nombre,archivo,tamano,descripcion) VALUES(?,?,?,?,?,?)",
+                (orden_id, datetime.now().strftime("%Y-%m-%d %H:%M:%S"), nombre, archivo, len(contenido), descripcion),
+            )
+            item = db.execute("SELECT * FROM adjuntos WHERE id=?", (cur.lastrowid,)).fetchone()
+    except Exception:
+        if destino is not None:
             destino.unlink(missing_ok=True)
-            raise
-        item = db.execute("SELECT * FROM adjuntos WHERE id=?", (cur.lastrowid,)).fetchone()
+        raise
     return jsonify(dict(item)), 201
 
 
@@ -689,8 +765,9 @@ def descargar_adjunto(orden_id, adjunto_id):
     if not fila:
         abort(404)
     ruta = Path(app.config["DATABASE"]).parent / "adjuntos_demo"
-    return send_from_directory(ruta, fila["archivo"], as_attachment=True,
-                               download_name=fila["nombre"])
+    respuesta = send_from_directory(ruta, fila["archivo"], as_attachment=True, download_name=fila["nombre"])
+    respuesta.headers["X-Content-Type-Options"] = "nosniff"
+    return respuesta
 
 
 @app.post("/api/ordenes/<int:orden_id>/entrega")
@@ -718,35 +795,78 @@ def registrar_entrega(orden_id):
 
 @app.get("/api/agenda")
 def listar_citas():
-    fecha = request.args.get("fecha", "")
+    fecha = request.args.get("fecha")
     try:
-        date.fromisoformat(fecha)
+        if fecha is not None:
+            inicio = fin = date.fromisoformat(fecha)
+        else:
+            inicio = date.fromisoformat(request.args.get("desde", ""))
+            fin = date.fromisoformat(request.args.get("hasta", ""))
     except ValueError:
         return jsonify({"error": "Fecha no válida."}), 400
+    if not 0 <= (fin - inicio).days <= 41:
+        return jsonify(error="Selecciona un intervalo de hasta 42 días."), 400
     with conexion() as db:
-        filas = db.execute("SELECT * FROM citas WHERE fecha=? ORDER BY hora,id", (fecha,)).fetchall()
+        filas = db.execute("""SELECT * FROM citas WHERE fecha BETWEEN ? AND ?
+                              ORDER BY fecha, CAST(hora AS INTEGER),
+                              CAST(substr(hora,instr(hora,':')+1) AS INTEGER), id""",
+                           (inicio.isoformat(), fin.isoformat())).fetchall()
     return jsonify([dict(x) for x in filas])
 
 
-@app.post("/api/agenda")
-def crear_cita():
-    data = request.get_json(silent=True) or {}
-    fecha = limpio(data.get("fecha"), 10)
-    hora = limpio(data.get("hora"), 5)
-    nombre = limpio(data.get("nombre"), 120)
-    concepto = limpio(data.get("concepto"), 180)
+ESTADOS_CITA = {"Programada", "Confirmada", "Completada", "Cancelada"}
+
+
+def validar_cita(datos):
+    fecha = str(datos.get("fecha") or "").strip()
+    hora = str(datos.get("hora") or "").strip()
+    nombre = limpio(datos.get("nombre"), 120)
+    concepto = limpio(datos.get("concepto"), 180)
     try:
-        date.fromisoformat(fecha)
-        datetime.strptime(hora, "%H:%M")
-    except ValueError:
-        return jsonify({"error": "Introduce fecha y hora válidas."}), 400
+        fecha = date.fromisoformat(fecha).isoformat()
+        hora = datetime.strptime(hora, "%H:%M").strftime("%H:%M")
+    except ValueError as exc:
+        raise ValueError("Introduce fecha y hora válidas.") from exc
     if not nombre or not concepto:
-        return jsonify({"error": "Indica el nombre y el trabajo previsto."}), 400
+        raise ValueError("Indica el nombre y el trabajo previsto.")
+    estado = datos.get("estado", "Programada")
+    if not isinstance(estado, str) or estado not in ESTADOS_CITA:
+        raise ValueError("Estado de cita no válido.")
+    return (fecha, hora, nombre, concepto, limpio(datos.get("vehiculo"), 180),
+            limpio(datos.get("observaciones"), 2000), estado)
+
+
+@app.post("/api/agenda")
+@app.put("/api/agenda/<int:cita_id>")
+def guardar_cita(cita_id=None):
+    datos = request.get_json(silent=True)
+    if not isinstance(datos, dict):
+        return jsonify(error="Datos de cita no válidos."), 400
+    try:
+        with conexion() as db:
+            if cita_id is None:
+                cur = db.execute("""INSERT INTO citas(fecha,hora,nombre,concepto,vehiculo,observaciones,estado)
+                                    VALUES (?,?,?,?,?,?,?)""", validar_cita(datos))
+                cita_id = cur.lastrowid
+            else:
+                db.execute("BEGIN IMMEDIATE")
+                actual = db.execute("SELECT * FROM citas WHERE id=?", (cita_id,)).fetchone()
+                if actual is None:
+                    return jsonify(error="Cita no encontrada."), 404
+                db.execute("""UPDATE citas SET fecha=?,hora=?,nombre=?,concepto=?,vehiculo=?,observaciones=?,estado=?
+                              WHERE id=?""", (*validar_cita(dict(actual) | datos), cita_id))
+            fila = db.execute("SELECT * FROM citas WHERE id=?", (cita_id,)).fetchone()
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    return jsonify(dict(fila)), 201 if request.method == "POST" else 200
+
+
+@app.delete("/api/agenda/<int:cita_id>")
+def eliminar_cita(cita_id):
     with conexion() as db:
-        cur = db.execute("INSERT INTO citas(fecha,hora,nombre,concepto) VALUES (?,?,?,?)",
-                         (fecha,hora,nombre,concepto))
-        fila = db.execute("SELECT * FROM citas WHERE id=?", (cur.lastrowid,)).fetchone()
-    return jsonify(dict(fila)), 201
+        if not db.execute("DELETE FROM citas WHERE id=?", (cita_id,)).rowcount:
+            return jsonify(error="Cita no encontrada."), 404
+    return jsonify(id=cita_id)
 
 
 @app.get("/api/laboratorio/expedientes")
@@ -773,6 +893,153 @@ def lab_editar(expediente_id):
         return jsonify({"error": str(exc)}), 400
     except LookupError as exc:
         return jsonify({"error": str(exc)}), 404
+
+
+adjuntos_lab = Blueprint("adjuntos_lab", __name__, url_prefix="/api/laboratorio")
+
+
+def raiz_lab():
+    return Path(app.config["LAB_ARCHIVOS"] or Path(app.config["DATABASE"]).parent / "laboratorio_archivos").resolve()
+
+
+@contextmanager
+def escritura_lab():
+    db = conexion()
+    escritos = []
+    try:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            yield db, escritos
+    except BaseException:
+        for ruta in escritos:
+            ruta.unlink(missing_ok=True)
+        raise
+    finally:
+        db.close()
+
+
+def subida_lab(limite):
+    request.max_content_length = limite + 64 * 1024
+    archivo = request.files.get("archivo")
+    if not archivo:
+        raise ValueError("Selecciona un archivo.")
+    contenido = archivo.stream.read(limite + 1)
+    if len(contenido) > limite:
+        raise RequestEntityTooLarge()
+    return archivo.filename, contenido
+
+
+@adjuntos_lab.get("/configuracion")
+def lab_configuracion():
+    return jsonify(categorias=lab_archivos.CATEGORIAS, max_archivo=app.config["LAB_MAX_ARCHIVO"],
+                   max_zip=app.config["LAB_MAX_ZIP"])
+
+
+@adjuntos_lab.route("/expedientes/<int:expediente_id>/archivos", methods=["GET", "POST"])
+def lab_adjuntos(expediente_id):
+    if request.method == "GET":
+        with conexion() as db:
+            lab.obtener(db, expediente_id)
+            return jsonify(lab_archivos.listar(db, expediente_id))
+    nombre, contenido = subida_lab(app.config["LAB_MAX_ARCHIVO"])
+    archivo = lab_archivos.preparar(nombre, contenido, request.form)
+    with escritura_lab() as (db, escritos):
+        expediente = lab.obtener(db, expediente_id)
+        archivo_id = lab_archivos.insertar(db, raiz_lab(), expediente, archivo, escritos)
+    return jsonify(id=archivo_id)
+
+
+@adjuntos_lab.put("/expedientes/<int:expediente_id>/archivos/<int:archivo_id>")
+def lab_editar_adjunto(expediente_id, archivo_id):
+    datos = request.get_json(silent=True)
+    if not isinstance(datos, dict):
+        raise ValueError("Metadatos no válidos.")
+    with escritura_lab() as (db, _):
+        fila = lab_archivos.obtener(db, expediente_id, archivo_id)
+        campos = lab_archivos.metadatos(dict(fila) | datos, bool(fila["miniatura"]), fila["nombre"])
+        db.execute("UPDATE lab_archivos SET titulo=?,categoria=?,descripcion=? WHERE id=?",
+                   (*campos.values(), archivo_id))
+    return jsonify(id=archivo_id)
+
+
+@adjuntos_lab.delete("/expedientes/<int:expediente_id>")
+@adjuntos_lab.delete("/expedientes/<int:expediente_id>/archivos/<int:archivo_id>")
+def lab_eliminar(expediente_id, archivo_id=None):
+    base = Path(app.config["DATABASE"]).resolve()
+    respaldo = base.parent / "backups_laboratorio"
+    db = conexion()
+    try:
+        nombre = lab_archivos.borrar(db, base, raiz_lab(), respaldo, expediente_id,
+                                    request.get_json(silent=True), archivo_id)
+    except OSError:
+        app.logger.exception("No se pudo completar el borrado en el laboratorio")
+        return jsonify(error="No se pudo completar la eliminación con respaldo. Comprueba el almacenamiento."), 500
+    finally:
+        db.close()
+    return jsonify(respaldo=nombre)
+
+
+@adjuntos_lab.get("/expedientes/<int:expediente_id>/archivos/<int:archivo_id>/<tipo>")
+def lab_descargar_adjunto(expediente_id, archivo_id, tipo):
+    with conexion() as db:
+        fila = lab_archivos.obtener(db, expediente_id, archivo_id)
+    if tipo == "miniatura" and fila["miniatura"]:
+        respuesta = send_from_directory(raiz_lab(), fila["miniatura"], mimetype="image/webp")
+    elif tipo == "original":
+        respuesta = send_from_directory(raiz_lab(), fila["ruta"], mimetype=fila["mime"],
+                                        download_name=fila["nombre"],
+                                        as_attachment=fila["mime"] == "application/octet-stream")
+    else:
+        abort(404)
+    respuesta.headers["X-Content-Type-Options"] = "nosniff"
+    respuesta.headers["Cache-Control"] = "private, no-store"
+    return respuesta
+
+
+@adjuntos_lab.post("/importar/<accion>")
+def lab_importar_zip(accion):
+    if accion not in {"previsualizar", "aplicar"}:
+        abort(404)
+    _, contenido = subida_lab(app.config["LAB_MAX_ZIP"])
+    uuid, datos, archivos = lab_archivos.leer_zip(
+        contenido, app.config["LAB_MAX_ARCHIVO"], app.config["LAB_MAX_EXPANDIDO"], app.config["LAB_MAX_ENTRADAS"],
+    )
+    destino = request.form.get("destino")
+    destino = int(destino) if destino else None
+    alta = request.form.get("alta") == "1"
+    huella = sha256(contenido).hexdigest()
+    if uuid is None and destino is None and alta:
+        uuid = str(uuid5(NAMESPACE_URL, "electrograu:lab:zip:" + huella))
+    plan = (uuid, datos, archivos, destino, alta, huella, request.form.get("titulo_nuevo"))
+    if accion == "previsualizar":
+        with conexion() as db:
+            return jsonify(lab_archivos.planificar(db, *plan)[3])
+    with escritura_lab() as (db, escritos):
+        actual, nuevos, pendientes, vista = lab_archivos.planificar(db, *plan)
+        if vista["token"] != request.form.get("token"):
+            raise lab_archivos.Conflicto("El expediente ha cambiado. Genera una nueva vista previa.")
+        if actual is None or vista["cambios"]:
+            actual = lab.guardar(db, nuevos, actual["id"] if actual else None, uuid=uuid)
+        for archivo in pendientes:
+            lab_archivos.insertar(db, raiz_lab(), actual, archivo, escritos)
+    return jsonify(expediente=actual, archivos_anadidos=len(pendientes))
+
+
+@adjuntos_lab.errorhandler(RequestEntityTooLarge)
+def carga_demasiado_grande(error):
+    return jsonify(error="La subida supera el límite configurado."), 413
+
+
+@adjuntos_lab.errorhandler(ValueError)
+@adjuntos_lab.errorhandler(LookupError)
+def error_lab(error):
+    if isinstance(error, lab_archivos.FaltaTituloAlta):
+        return jsonify(error=str(error), codigo="falta_titulo_alta"), 422
+    codigo = 409 if isinstance(error, lab_archivos.Conflicto) else 404 if isinstance(error, LookupError) else 400
+    return jsonify(error=str(error)), codigo
+
+
+app.register_blueprint(adjuntos_lab)
 
 
 # La creación inicial es idempotente y nunca sobrescribe tablas existentes.

@@ -14,6 +14,9 @@
     ["etiquetas","Etiquetas y términos alternativos",1000],["fuente","Origen de la información",500],["documentacion_pendiente","Documentación pendiente de completar",4000]
   ];
   let editando = null, secuencia = 0, guardando = false;
+  let ficha = null, configuracion, turnoAdjuntos = 0;
+  let vistaZip = null, procesandoZip = false;
+  let borrado = null;
   const aviso = texto => { $("lab-aviso").textContent = texto; };
   for (const [clave, etiqueta, limite] of campos) {
     const div = document.createElement("div");
@@ -29,17 +32,29 @@
     $("lab-campos").append(div);
   }
   function abrir(datos = {}, id = null) {
+    if (editando !== id) $("lab-subir").reset();
     editando = id;
+    ficha = id ? datos : null;
     $("lab-titulo-form").textContent = id ? "Editar " + datos.numero : "Nuevo expediente técnico";
     for (const [clave] of campos) $("lab-c-"+clave).value = datos[clave] || "";
     $("lab-estado").value = datos.estado || "pendiente";
     $("lab-form").classList.remove("oculto");
+    $("lab-adjuntos").classList.toggle("oculto", !id);
+    $("lab-eliminar-expediente").classList.toggle("oculto", !id);
+    $("lab-aviso-ficha").textContent = "";
+    destinoZip();
+    $("lab-aviso-adjuntos").textContent = "";
+    if (id) cargarAdjuntos(id);
     $("lab-form").scrollIntoView({block:"start"});
   }
   async function api(url, opciones) {
     const r = await fetch(url, opciones);
-    const datos = await r.json();
-    if (!r.ok) throw new Error(datos.error || "Error de comunicación.");
+    const datos = await r.json().catch(() => ({}));
+    if (!r.ok) {
+      const error = new Error(datos.error || "Error de comunicación.");
+      error.codigo = datos.codigo;
+      throw error;
+    }
     return datos;
   }
   async function buscar() {
@@ -62,7 +77,12 @@
     } catch (e) { if (turno === secuencia) aviso(e.message); }
   }
   $("lab-nuevo").addEventListener("click", () => abrir());
-  $("lab-cancelar").addEventListener("click", () => $("lab-form").classList.add("oculto"));
+  $("lab-cancelar").addEventListener("click", () => {
+    ficha = editando = null;
+    $("lab-form").classList.add("oculto");
+    $("lab-adjuntos").classList.add("oculto");
+    destinoZip();
+  });
   $("lab-q").addEventListener("input", buscar);
   $("lab-pendientes").addEventListener("change", buscar);
   for (const id of ["btn-laboratorio","logo-laboratorio"]) $(id).addEventListener("click", buscar);
@@ -76,7 +96,7 @@
       const item = await api("/api/laboratorio/expedientes"+(editando ? "/"+editando : ""), {
         method:editando ? "PUT" : "POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(datos)
       });
-      $("lab-form").classList.add("oculto");
+      abrir(item, item.id);
       aviso("Guardado: "+item.numero);
       await buscar();
     } catch(e) { aviso(e.message); } finally { guardando = false; }
@@ -99,5 +119,285 @@
       abrir(datos);
       aviso("Ficha cargada. Revisa los datos antes de guardar.");
     } catch(e) { aviso(e.message); } finally { input.value = ""; }
+  });
+
+  const adjuntosUrl = id => "/api/laboratorio/expedientes/" + id + "/archivos";
+  const mb = bytes => (bytes / (1024 ** 2)).toLocaleString("es-ES", {maximumFractionDigits: 2}) + " MiB";
+  const estadoAdjuntos = texto => { $("lab-aviso-adjuntos").textContent = texto; };
+
+  function texto(etiqueta, valor) {
+    const el = document.createElement(etiqueta);
+    el.textContent = valor;
+    return el;
+  }
+
+  function camposAdjunto(contenedor, valores = {}) {
+    for (const [clave, etiqueta, max] of [
+      ["titulo", "Título", 200], ["categoria", "Categoría técnica", 80],
+      ["descripcion", "Descripción técnica", 4000]
+    ]) {
+      const label = texto("label", etiqueta);
+      const campo = document.createElement(clave === "categoria" ? "select" : clave === "descripcion" ? "textarea" : "input");
+      campo.name = clave;
+      if (clave === "categoria") {
+        campo.add(new Option("Seleccionar para fotografías", ""));
+        for (const categoria of configuracion.categorias) campo.add(new Option(categoria, categoria));
+      } else {
+        campo.maxLength = max;
+      }
+      campo.value = valores[clave] || "";
+      label.append(campo);
+      contenedor.append(label);
+    }
+  }
+
+  function tarjetaAdjunto(id, archivo) {
+    const url = adjuntosUrl(id) + "/" + archivo.id;
+    const tarjeta = document.createElement("article");
+    tarjeta.className = "modulo-interno lab-archivo";
+    if (archivo.mime.startsWith("image/")) {
+      const boton = document.createElement("button");
+      boton.type = "button";
+      boton.className = "lab-miniatura";
+      boton.setAttribute("aria-label", "Ampliar " + archivo.titulo);
+      const foto = document.createElement("img");
+      foto.src = url + "/miniatura";
+      foto.alt = "";
+      foto.loading = "lazy";
+      boton.append(foto);
+      boton.addEventListener("click", () => {
+        $("lab-foto-ampliada").alt = archivo.titulo;
+        $("lab-foto-ampliada").src = url + "/original";
+        $("lab-pie-foto").textContent = [archivo.titulo, archivo.categoria, archivo.descripcion].filter(Boolean).join(" · ");
+        $("lab-visor").showModal();
+      });
+      tarjeta.append(boton);
+    }
+    const enlace = texto("a", archivo.mime.startsWith("image/") ? "Abrir original" : archivo.nombre);
+    enlace.href = url + "/original";
+    enlace.target = "_blank";
+    enlace.rel = "noopener";
+    tarjeta.append(texto("h4", archivo.titulo));
+    if (archivo.categoria) tarjeta.append(texto("p", archivo.categoria));
+    if (archivo.descripcion) tarjeta.append(texto("p", archivo.descripcion));
+    tarjeta.append(enlace, texto("p", mb(archivo.tamano)));
+    const detalles = document.createElement("details");
+    const form = document.createElement("form");
+    camposAdjunto(form, archivo);
+    const guardar = texto("button", "Guardar metadatos");
+    guardar.className = "boton-secundario";
+    form.append(guardar);
+    detalles.append(texto("summary", "Editar metadatos"), form);
+    form.addEventListener("submit", async e => {
+      e.preventDefault();
+      guardar.disabled = true;
+      try {
+        await api(url, {
+          method: "PUT", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(Object.fromEntries(new FormData(form)))
+        });
+        if (editando === id) {
+          estadoAdjuntos("Metadatos guardados.");
+          await cargarAdjuntos(id);
+        }
+        await buscar();
+      } catch (error) {
+        if (editando === id) estadoAdjuntos(error.message);
+      } finally {
+        guardar.disabled = false;
+      }
+    });
+    const eliminar = texto("button", "Eliminar adjunto");
+    eliminar.type = "button";
+    eliminar.className = "boton-secundario";
+    eliminar.addEventListener("click", () => confirmarBorrado(url, archivo.titulo, eliminar, archivo.huella));
+    tarjeta.append(detalles, eliminar);
+    return tarjeta;
+  }
+
+  async function cargarAdjuntos(id) {
+    const turno = ++turnoAdjuntos;
+    const galeria = $("lab-galeria"), documentos = $("lab-documentos");
+    galeria.replaceChildren();
+    documentos.replaceChildren();
+    try {
+      const [ajustes, archivos] = await Promise.all([api("/api/laboratorio/configuracion"), api(adjuntosUrl(id))]);
+      if (id !== editando || turno !== turnoAdjuntos) return;
+      configuracion = ajustes;
+      if (!$("lab-meta-subida").childElementCount) camposAdjunto($("lab-meta-subida"));
+      $("lab-limites").textContent = "Máximo por archivo: " + mb(ajustes.max_archivo) + ".";
+      for (const archivo of archivos) {
+        (archivo.mime.startsWith("image/") ? galeria : documentos).append(tarjetaAdjunto(id, archivo));
+      }
+    } catch (error) {
+      if (id === editando && turno === turnoAdjuntos) estadoAdjuntos(error.message);
+    }
+  }
+
+  $("lab-visor").addEventListener("close", () => $("lab-foto-ampliada").removeAttribute("src"));
+  $("lab-subir").addEventListener("submit", async e => {
+    e.preventDefault();
+    const id = editando, form = e.currentTarget;
+    if (!id) return;
+    const boton = form.querySelector("button");
+    boton.disabled = true;
+    try {
+      await api(adjuntosUrl(id), {method: "POST", body: new FormData(form)});
+      if (id === editando) {
+        form.reset();
+        estadoAdjuntos("Archivo disponible en el expediente.");
+        await cargarAdjuntos(id);
+      }
+      await buscar();
+    } catch (error) {
+      if (id === editando) estadoAdjuntos(error.message);
+    } finally {
+      boton.disabled = false;
+    }
+  });
+
+  function reiniciarVistaZip() {
+    vistaZip = null;
+    $("lab-aplicar-zip").disabled = true;
+    $("lab-vista-zip").replaceChildren();
+  }
+
+  function destinoZip() {
+    $("lab-usar-destino").disabled = !ficha;
+    $("lab-usar-destino").checked = false;
+    $("lab-destino").textContent = ficha ? ficha.numero + " · UUID " + ficha.uuid : "";
+    reiniciarVistaZip();
+  }
+
+  function mostrarVistaZip(vista) {
+    const salida = $("lab-vista-zip");
+    salida.replaceChildren(texto("p", (vista.expediente || "Nuevo expediente") + " · " + vista.titulo));
+    const lista = document.createElement("ul");
+    for (const [clave, cambio] of Object.entries(vista.cambios)) {
+      const etiqueta = campos.find(([campo]) => campo === clave)?.[1] || "Estado";
+      lista.append(texto("li", etiqueta + ": " + (cambio.antes || "(vacío)") + " → " + (cambio.despues || "(vacío)")));
+    }
+    for (const archivo of vista.archivos) {
+      lista.append(texto("li", "Añadir " + [archivo.nombre, archivo.titulo, archivo.categoria, archivo.descripcion].filter(Boolean).join(" · ")));
+    }
+    if (lista.childElementCount) salida.append(lista);
+    else salida.append(texto("p", "Sin cambios."));
+    if (vista.repetidos) salida.append(texto("p", "Archivos ya presentes: " + vista.repetidos));
+  }
+
+  async function importarZip(accion) {
+    if (procesandoZip) return;
+    const aplicando = accion === "aplicar";
+    const vista = vistaZip;
+    const archivo = aplicando ? null : $("lab-paquete").files[0];
+    if (aplicando ? !vista : !archivo) return;
+    const fichaAlIniciar = ficha;
+    const destino = $("lab-usar-destino").checked ? editando : null;
+    const alta = $("lab-alta").checked;
+    const tituloNuevo = $("lab-titulo-importacion").hidden ? "" : $("lab-titulo-nuevo").value.trim();
+    reiniciarVistaZip();
+    $("lab-vista-zip").textContent = aplicando ? "Aplicando importación…" : "Preparando vista previa…";
+    procesandoZip = true;
+    const controles = [...$("lab-zip").querySelectorAll("input, button")];
+    controles.forEach(el => { el.disabled = true; });
+    try {
+      const datos = aplicando ? vista.datos : new FormData();
+      if (aplicando) {
+        datos.set("token", vista.token);
+      } else {
+        const ajustes = configuracion ?? await api("/api/laboratorio/configuracion");
+        if (archivo.size > ajustes.max_zip) throw new Error("El ZIP supera el límite de " + mb(ajustes.max_zip) + ".");
+        // El selector puede perder acceso al archivo original después de la vista previa.
+        let contenido;
+        try {
+          contenido = await archivo.arrayBuffer();
+        } catch {
+          throw new Error("El navegador no pudo leer el ZIP. Vuelve a seleccionarlo.");
+        }
+        datos.set("archivo", new Blob([contenido], {type: "application/zip"}), archivo.name);
+        if (destino) datos.set("destino", destino);
+        if (alta) datos.set("alta", "1");
+        if (tituloNuevo) datos.set("titulo_nuevo", tituloNuevo);
+      }
+      const resultado = await api("/api/laboratorio/importar/" + accion, {method: "POST", body: datos});
+      if (!aplicando) {
+        if (ficha !== fichaAlIniciar) return;
+        mostrarVistaZip(resultado);
+        vistaZip = {datos, token: resultado.token};
+      } else {
+        $("lab-zip").reset();
+        $("lab-titulo-importacion").hidden = true;
+        abrir(resultado.expediente, resultado.expediente.id);
+        const mensaje = "Importación completada. Archivos añadidos: " + resultado.archivos_anadidos;
+        $("lab-vista-zip").textContent = mensaje;
+        $("lab-aviso-ficha").textContent = mensaje;
+        await buscar();
+      }
+    } catch (error) {
+      if (error.codigo === "falta_titulo_alta") $("lab-titulo-importacion").hidden = false;
+      $("lab-vista-zip").textContent = error instanceof TypeError
+        ? "Se interrumpió la comunicación. Vuelve a generar la vista previa para comprobar el estado del expediente."
+        : error.message;
+    } finally {
+      procesandoZip = false;
+      controles.forEach(el => { el.disabled = false; });
+      $("lab-usar-destino").disabled = !ficha;
+      $("lab-aplicar-zip").disabled = !vistaZip;
+    }
+  }
+
+  $("lab-abrir-zip").addEventListener("click", () => $("lab-zip").classList.toggle("oculto"));
+  $("lab-paquete").addEventListener("change", () => {
+    $("lab-titulo-importacion").hidden = true;
+    $("lab-titulo-nuevo").value = "";
+  });
+  $("lab-zip").addEventListener("change", reiniciarVistaZip);
+  $("lab-zip").addEventListener("submit", e => {
+    e.preventDefault();
+    importarZip("previsualizar");
+  });
+  $("lab-aplicar-zip").addEventListener("click", () => importarZip("aplicar"));
+
+  const dialogoBorrado = $("lab-confirmar-borrado");
+  function confirmarBorrado(url, titulo, boton, huella) {
+    if (!ficha || dialogoBorrado.open) return;
+    borrado = {url, titulo, numero: ficha.numero, id: editando, boton, huella};
+    $("lab-destino-borrado").textContent = (huella ? "Adjunto de " : "Expediente ") + ficha.numero + " · " + titulo;
+    dialogoBorrado.returnValue = "";
+    dialogoBorrado.showModal();
+  }
+
+  $("lab-eliminar-expediente").addEventListener("click", e => {
+    if (ficha) confirmarBorrado("/api/laboratorio/expedientes/" + editando, ficha.titulo, e.currentTarget);
+  });
+  dialogoBorrado.addEventListener("close", async () => {
+    const seleccionado = borrado;
+    borrado = null;
+    if (!seleccionado || dialogoBorrado.returnValue !== "eliminar") return;
+    const {url, titulo, numero, id, boton, huella} = seleccionado;
+    const adjunto = Boolean(huella);
+    boton.disabled = true;
+    try {
+      await api(url, {
+        method: "DELETE", headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({titulo, numero, huella})
+      });
+      if (editando === id) {
+        if (adjunto) {
+          estadoAdjuntos("Adjunto eliminado tras verificar su respaldo.");
+          await cargarAdjuntos(id);
+        } else {
+          $("lab-cancelar").click();
+        }
+      }
+      aviso(adjunto ? "Adjunto eliminado." : "Expediente " + numero + " eliminado.");
+      await buscar();
+    } catch (error) {
+      if (editando === id && adjunto) estadoAdjuntos(error.message);
+      else if (editando === id) $("lab-aviso-ficha").textContent = error.message;
+      else aviso(error.message);
+    } finally {
+      boton.disabled = false;
+    }
   });
 })();

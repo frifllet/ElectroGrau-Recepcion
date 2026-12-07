@@ -4,8 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#061012">
-  <title>ElectroGrau · Recepción</title>
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=126">
+  <meta name="application-name" content="ElectroGrau Gestión">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="ElectroGrau">
+  <title>ElectroGrau Gestión</title>
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/electrograu-v1-180.png') }}">
+  <link rel="manifest" href="{{ url_for('static', filename='electrograu.webmanifest') }}?v=1">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=131">
 </head>
 <body>
   <header class="cabecera">
@@ -335,10 +341,25 @@
       </div>
       <div id="tab-archivos" class="panel-tab-trabajo oculto">
         <h3>Fotografías y documentos de la intervención</h3>
-        <p class="secundario">Prueba local: PNG, JPG, WebP o PDF, máximo 8 MB cada uno. Podrás hacer fotos con el iPad cuando configuremos un acceso HTTPS seguro.</p>
-        <form id="archivo-form">
-          <input type="file" id="archivo-subir" accept="image/png,image/jpeg,image/webp,application/pdf" capture="environment">
-          <button type="submit" class="boton-principal">Adjuntar archivo</button>
+        <div class="acciones-orden">
+          <button type="button" class="boton-principal" data-selector-archivo="archivo-camara">Hacer fotografía</button>
+          <button type="button" class="boton-secundario" data-selector-archivo="archivo-fotos">Elegir fotografías</button>
+          <button type="button" class="boton-secundario" data-selector-archivo="archivo-documento">Añadir documento</button>
+        </div>
+        <input type="file" id="archivo-camara" accept="image/*" capture="environment" hidden>
+        <input type="file" id="archivo-fotos" accept="image/*" multiple hidden>
+        <input type="file" id="archivo-documento" accept=".pdf,.docx,.xlsx,.pptx,.odt,.ods,.odp,.txt,.csv,.rtf" multiple hidden>
+        <p class="secundario">Máximo 8 MiB por archivo.</p>
+        <form id="archivo-form" class="oculto">
+          <p id="archivo-pendiente"></p>
+          <img id="archivo-vista-previa" class="archivo-vista-previa oculto" alt="Vista previa de la fotografía">
+          <p id="archivo-vista-no-disponible" class="secundario oculto">Este navegador no puede mostrar la vista previa de la imagen. Puedes guardar el original.</p>
+          <label for="archivo-descripcion">Descripción (opcional)</label>
+          <textarea id="archivo-descripcion" maxlength="1000" rows="2"></textarea>
+          <div class="acciones-orden">
+            <button type="submit" class="boton-principal" id="archivo-guardar">Guardar adjunto</button>
+            <button type="button" class="boton-secundario" id="archivo-omitir">Omitir archivo</button>
+          </div>
         </form>
         <p id="archivo-mensaje" class="mensaje" role="status"></p>
         <div id="archivos-lista" class="intervenciones-lista"></div>
@@ -391,22 +412,69 @@
           <button type="button" id="lab-nuevo" class="boton-principal">+ Nuevo expediente</button>
           <button type="button" id="lab-importar" class="boton-secundario">Importar ficha JSON</button>
           <input type="file" id="lab-archivo" accept=".json,application/json" hidden>
+          <button type="button" id="lab-abrir-zip" class="boton-secundario">Importar paquete ZIP</button>
         </div>
+        <form id="lab-zip" class="oculto">
+          <label for="lab-paquete">Paquete ZIP</label>
+          <input type="file" id="lab-paquete" accept=".zip,application/zip" required>
+          <label><input type="checkbox" id="lab-usar-destino"> Usar el expediente abierto</label>
+          <label><input type="checkbox" id="lab-alta"> Crear expediente si el paquete carece de UUID</label>
+          <p id="lab-destino" class="secundario"></p>
+          <div id="lab-titulo-importacion" hidden>
+            <label for="lab-titulo-nuevo">Título del nuevo expediente</label>
+            <input id="lab-titulo-nuevo" type="text" maxlength="200">
+          </div>
+          <div class="acciones-orden">
+            <button type="submit" class="boton-secundario">Ver cambios</button>
+            <button type="button" id="lab-aplicar-zip" class="boton-principal" disabled>Confirmar importación</button>
+          </div>
+          <div id="lab-vista-zip" role="status"></div>
+        </form>
         <label for="lab-q">Buscar en biblioteca propia</label>
-        <input id="lab-q" placeholder="BMW 525d E60, Bosch, EEPROM, DTC...">
+        <input id="lab-q" placeholder="Referencia, título, categoría o descripción…">
         <label><input type="checkbox" id="lab-pendientes"> Solo expedientes con documentación pendiente</label>
         <p id="lab-aviso" class="mensaje" role="status"></p>
         <div id="lab-lista" class="intervenciones-lista"></div>
         <form id="lab-form" class="oculto">
           <h3 id="lab-titulo-form">Nuevo expediente técnico</h3>
+          <p id="lab-aviso-ficha" role="status"></p>
           <div id="lab-campos" class="cuadricula"></div>
           <label for="lab-estado">Estado de verificación</label>
           <select id="lab-estado"><option>pendiente</option><option>en investigación</option><option>resuelto</option><option>verificado</option></select>
           <div class="acciones-orden">
             <button type="submit" class="boton-principal">Guardar expediente</button>
             <button type="button" id="lab-cancelar" class="boton-secundario">Cancelar</button>
+            <button type="button" id="lab-eliminar-expediente" class="boton-secundario oculto">Eliminar expediente</button>
           </div>
         </form>
+        <section id="lab-adjuntos" class="oculto">
+          <h3>Fotografías y documentos</h3>
+          <form id="lab-subir">
+            <label for="lab-adjunto">Añadir fotografía, PDF o lectura de centralita</label>
+            <input id="lab-adjunto" name="archivo" type="file" required>
+            <div class="cuadricula" id="lab-meta-subida"></div>
+            <p id="lab-limites" class="secundario"></p>
+            <button type="submit" class="boton-principal">Añadir archivo</button>
+          </form>
+          <p id="lab-aviso-adjuntos" role="status"></p>
+          <div id="lab-galeria" class="lab-galeria"></div>
+          <div id="lab-documentos"></div>
+        </section>
+        <dialog id="lab-visor" class="lab-visor">
+          <form method="dialog"><button class="boton-secundario">Cerrar fotografía</button></form>
+          <figure><img id="lab-foto-ampliada" alt=""><figcaption id="lab-pie-foto"></figcaption></figure>
+        </dialog>
+        <dialog id="lab-confirmar-borrado" class="lab-visor" aria-labelledby="lab-titulo-borrado">
+          <form method="dialog">
+            <h3 id="lab-titulo-borrado">Confirmar eliminación</h3>
+            <p id="lab-destino-borrado"></p>
+            <p>Se verificará una copia de seguridad antes de eliminar el contenido.</p>
+            <div class="acciones-orden">
+              <button value="cancelar" class="boton-secundario" autofocus>Cancelar</button>
+              <button value="eliminar" class="boton-secundario">Eliminar definitivamente</button>
+            </div>
+          </form>
+        </dialog>
       </div>
       <h3>Biblioteca técnica · próximas funciones</h3>
       <div class="modulo-interno-grid">
@@ -420,25 +488,64 @@
     <section id="agenda" class="panel oculto">
       <div class="fila-titulo"><div><p class="sobretitulo">ORGANIZACIÓN · DEMOSTRACIÓN</p><h2>Agenda de citas</h2></div><button class="boton-texto volver" type="button">← Volver al inicio</button></div>
       <p class="secundario">Planifica las entradas previstas. Las citas ficticias se conservan en SQLite incluso después de reiniciar.</p>
+      <div class="acciones-orden" role="group" aria-label="Vista de la agenda">
+        <button type="button" class="boton-principal" data-vista-agenda="dia" aria-pressed="true">Día</button>
+        <button type="button" class="boton-secundario" data-vista-agenda="semana" aria-pressed="false">Semana</button>
+        <button type="button" class="boton-secundario" data-vista-agenda="mes" aria-pressed="false">Mes</button>
+      </div>
       <div class="agenda-layout">
         <div class="agenda-edicion">
-          <label for="agenda-fecha">Seleccionar día</label><input type="date" id="agenda-fecha">
-          <h3>Programar una entrada ficticia</h3>
-          <label for="agenda-hora">Hora</label><input type="time" id="agenda-hora" value="09:00">
-          <label for="agenda-nombre">Nombre / taller</label><input id="agenda-nombre" maxlength="120" placeholder="Ej.: Taller Prueba">
-          <label for="agenda-concepto">Vehículo o servicio previsto</label><input id="agenda-concepto" maxlength="180" placeholder="Ej.: Diagnosis de avería CAN">
-          <button id="guardar-cita" class="boton-principal" type="button">Añadir cita de prueba</button>
+          <form id="agenda-form">
+            <h3 id="agenda-editor-titulo" tabindex="-1">Programar una entrada ficticia</h3>
+            <label for="agenda-fecha-cita">Fecha de la cita</label><input type="date" id="agenda-fecha-cita" required>
+            <label for="agenda-hora">Hora</label><input type="time" id="agenda-hora" value="09:00" required>
+            <label for="agenda-nombre">Cliente / taller</label><input id="agenda-nombre" maxlength="120" required>
+            <label for="agenda-vehiculo">Vehículo</label><input id="agenda-vehiculo" maxlength="180">
+            <label for="agenda-concepto">Descripción del trabajo previsto</label><input id="agenda-concepto" maxlength="180" required>
+            <label for="agenda-observaciones">Observaciones</label><textarea id="agenda-observaciones" maxlength="2000" rows="3"></textarea>
+            <label for="agenda-estado">Estado</label>
+            <select id="agenda-estado"><option>Programada</option><option>Confirmada</option><option>Completada</option><option>Cancelada</option></select>
+            <div class="acciones-orden">
+              <button id="guardar-cita" class="boton-principal" type="submit">Añadir cita de prueba</button>
+              <button id="agenda-salir-edicion" class="boton-secundario oculto" type="button">Salir de edición</button>
+              <button id="agenda-cancelar-cita" class="boton-secundario oculto" type="button">Cancelar cita</button>
+              <button id="agenda-eliminar-cita" class="boton-secundario oculto" type="button">Eliminar cita</button>
+            </div>
+          </form>
           <p id="agenda-mensaje" role="status" aria-live="polite"></p>
         </div>
         <div class="agenda-dia">
-          <h3 id="agenda-dia-titulo">Citas del día</h3>
-          <div id="agenda-lista"><p class="vacio">No hay citas previstas.</p></div>
+          <label for="agenda-fecha">Seleccionar día</label><input type="date" id="agenda-fecha">
+          <div class="agenda-navegacion">
+            <button type="button" class="boton-secundario" id="agenda-mes-anterior" aria-label="Mes anterior">‹</button>
+            <h3 id="agenda-mes-titulo"></h3>
+            <button type="button" class="boton-secundario" id="agenda-mes-siguiente" aria-label="Mes siguiente">›</button>
+          </div>
+          <div class="agenda-calendario" aria-hidden="true">
+            <span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span>
+          </div>
+          <div class="agenda-calendario" id="agenda-calendario" aria-label="Días del calendario"></div>
+          <section id="agenda-citas">
+            <h3 id="agenda-dia-titulo">Citas del día</h3>
+            <div id="agenda-lista" aria-live="polite"></div>
+          </section>
+          <p id="agenda-error-calendario" class="mensaje error" role="status"></p>
         </div>
       </div>
+      <dialog id="agenda-confirmacion" class="lab-visor" aria-labelledby="agenda-confirmacion-titulo">
+        <form method="dialog">
+          <h3 id="agenda-confirmacion-titulo"></h3>
+          <p id="agenda-confirmacion-cita"></p>
+          <div class="acciones-orden">
+            <button type="submit" class="boton-secundario" value="volver" autofocus>Volver</button>
+            <button type="submit" class="boton-principal" value="confirmar">Confirmar</button>
+          </div>
+        </form>
+      </dialog>
     </section>
   </main>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=123"></script>
-  <script src="{{ url_for('static', filename='js/laboratorio.js') }}?v=2"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=129"></script>
+  <script src="{{ url_for('static', filename='js/laboratorio.js') }}?v=6"></script>
 </body>
 </html>
