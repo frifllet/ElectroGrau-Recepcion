@@ -14,15 +14,8 @@ import laboratorio_archivos as archivos
 
 
 @pytest.fixture
-def api(tmp_path, monkeypatch):
-    base = tmp_path / "laboratorio.sqlite3"
-    monkeypatch.setitem(modulo.app.config, "DATABASE", str(base))
-    monkeypatch.setitem(modulo.app.config, "LAB_ARCHIVOS", str(tmp_path / "almacen"))
-    modulo.inicializar()
-    with modulo.conexion() as db:
-        lab.inicializar_laboratorio(db)
-    with modulo.app.test_client() as cliente:
-        yield cliente, base, tmp_path / "almacen"
+def api(cliente_api, preparar_app):
+    return cliente_api, *preparar_app
 
 
 def foto():

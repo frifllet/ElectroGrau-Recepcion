@@ -1,8 +1,4 @@
-"""ElectroGrau Recepción V0.12 · SQLite local de demostración.
-
-ATENCIÓN: todavía NO apta para datos personales reales:
-faltan autenticación, permisos, copias de seguridad verificadas y revisión RGPD.
-"""
+"""ElectroGrau Recepción V0.13.0 · SQLite local de demostración."""
 from datetime import datetime, date
 from contextlib import contextmanager
 from pathlib import Path
@@ -16,11 +12,14 @@ import json
 import os
 import sqlite3
 import unicodedata
+import click
 from flask import Blueprint, Flask, render_template, request, jsonify, send_from_directory, abort, render_template_string
 from werkzeug.exceptions import RequestEntityTooLarge
 
 import laboratorio as lab
 import laboratorio_archivos as lab_archivos
+import respaldos
+import seguridad
 
 app = Flask(__name__)
 app.json.ensure_ascii = False
@@ -44,6 +43,7 @@ def conexion():
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
     db.execute("PRAGMA busy_timeout=10000")
+    db.create_function("seg_actor", 0, seguridad.actor_actual)
     return db
 
 
@@ -178,6 +178,8 @@ def inicializar():
             db.execute("ALTER TABLE citas ADD COLUMN estado TEXT NOT NULL DEFAULT 'Programada'")
         if "revision" not in columnas_citas:
             db.execute("ALTER TABLE citas ADD COLUMN revision INTEGER NOT NULL DEFAULT 0")
+        lab.inicializar_laboratorio(db)
+        seguridad.inicializar(db)
 
 
 def limpio(valor, limite):
@@ -637,7 +639,8 @@ def resguardo_demo(orden_id):
     <img alt="Firma manuscrita de demostración" src="{{ firma }}"><br>
     <small>Huella técnica SHA-256: {{ huella }}</small></section>
     <p>Texto informativo legal provisional, sin validez de documentación definitiva.</p>
-    <button class="noprint" onclick="window.print()">Imprimir / Guardar como PDF</button>
+    <button class="noprint" id="imprimir-resguardo" type="button">Imprimir / Guardar como PDF</button>
+    <script defer src="{{ url_for('static', filename='js/resguardo.js') }}"></script>
     </html>"""
     return render_template_string(html, d=datos, firma=f["firma_png_base64"], huella=f["huella_sha256"])
 
@@ -746,6 +749,7 @@ def subir_adjunto(orden_id):
     destino = None
     try:
         with conexion() as db:
+            db.execute("BEGIN IMMEDIATE")
             if not db.execute("SELECT id FROM ordenes WHERE id=?", (orden_id,)).fetchone():
                 return jsonify({"error": "Orden no encontrada."}), 404
             ruta = Path(app.config["DATABASE"]).parent / "adjuntos_demo"
@@ -1095,13 +1099,44 @@ def error_lab(error):
 
 
 app.register_blueprint(adjuntos_lab)
+seguridad.configurar(app, conexion)
 
 
-# La creación inicial es idempotente y nunca sobrescribe tablas existentes.
-inicializar()
-with conexion() as db:
-    lab.inicializar_laboratorio(db)
+def destino_copias():
+    return Path(os.environ.get("ELECTROGRAU_COPIAS", str(Path(app.config["DATABASE"]).parent / "copias")))
+
+
+@app.cli.command("seguridad-preparar")
+def preparar_seguridad():
+    """Respalda la base existente y prepara el esquema de esta versión."""
+    if len(app.secret_key or "") < 32:
+        raise click.ClickException("Configura ELECTROGRAU_SECRET_KEY antes de preparar la aplicación.")
+    base = Path(app.config["DATABASE"])
+    if base.exists():
+        click.echo(respaldos.copiar(base, raiz_lab(), destino_copias(), "antes-de-migrar"))
+    inicializar()
+    click.echo("Base preparada. Configura los usuarios antes de iniciar el servidor.")
+
+
+@app.cli.command("copia-seguridad")
+def copia_seguridad():
+    """Crea y verifica una copia independiente de SQLite y archivos."""
+    click.echo(respaldos.copiar(app.config["DATABASE"], raiz_lab(), destino_copias()))
+
+
+@app.cli.command("verificar-copia")
+@click.argument("copia", type=click.Path(exists=True, file_okay=False, path_type=Path))
+def verificar_copia(copia):
+    respaldos.verificar(copia)
+    click.echo("Copia verificada.")
+
+
+@app.cli.command("restaurar-copia")
+@click.argument("copia", type=click.Path(exists=True, file_okay=False, path_type=Path))
+@click.argument("destino", type=click.Path(file_okay=False, path_type=Path))
+def restaurar_copia(copia, destino):
+    click.echo(respaldos.restaurar(copia, destino))
 
 if __name__ == "__main__":
-    # V0.6: solo en el propio PC; todavía sin autenticación para iPad.
+    # Solo desarrollo local. Para HTTPS, usar Waitress detrás del proxy privado.
     app.run(host="127.0.0.1", port=5000, debug=False)

@@ -131,6 +131,10 @@ La prueba de iPad requiere configuración posterior segura: no exponer Flask ni 
 - Para un uso real todavía faltan HTTPS, acceso por roles, protección CSRF, validación de identidad y representación, entrega al cliente de resguardo legal, validación de documentos, privacidad real y política de conservación, copias verificadas y procedimientos RGPD. NO utilizar datos personales reales ni exponer el servidor Flask al iPad o Internet.
 
 
+## V0.13.0 · Seguridad
+
+Consulta la [guía de preparación, usuarios, HTTPS, copias y restauración](docs/seguridad.md) antes de iniciar la aplicación. La configuración de seguridad de esta versión requiere una preparación previa de SQLite y el alta de usuarios individuales.
+
 ## V0.12.7 · Sincronización de Agenda
 
 - La agenda visible consulta las citas cada 15 segundos y al recuperar el foco. La consulta conserva el día, la vista y el borrador abierto. Crear, editar, cancelar o eliminar fuerza una consulta nueva.

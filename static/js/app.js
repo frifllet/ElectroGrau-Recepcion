@@ -47,8 +47,49 @@ document.addEventListener("click", e => {
     // El navegador conserva su acción nativa cuando no admite la apertura programática.
   }
 });
+let sesionBloqueada = false;
+let actividadLocal = Date.now();
+let actividadEnviada = actividadLocal;
+const plazoSesion = Number(document.body.dataset.inactividad) * 1000;
+const csrfSesion = document.querySelector('meta[name="csrf-token"]')?.content;
+function bloquearSesion() {
+  if (sesionBloqueada) return;
+  sesionBloqueada = true;
+  document.body.style.visibility = "hidden";
+  location.replace("/acceso");
+}
+async function peticionSegura(ruta, opciones = {}) {
+  const headers = new Headers(opciones.headers);
+  if (!["GET", "HEAD"].includes(opciones.method || "GET") && csrfSesion) headers.set("X-CSRF-Token",csrfSesion);
+  const respuesta = await fetch(ruta,{...opciones,headers});
+  if (respuesta.status === 401) bloquearSesion();
+  return respuesta;
+}
+if (plazoSesion > 0) {
+  const comprobarInactividad = () => {
+    if (Date.now() - actividadLocal >= plazoSesion) bloquearSesion();
+  };
+  const registrarActividad = e => {
+    if (!e.isTrusted || sesionBloqueada) return;
+    comprobarInactividad();
+    if (sesionBloqueada) return;
+    actividadLocal = Date.now();
+    if (actividadLocal - actividadEnviada >= Math.min(15000, plazoSesion / 4)) {
+      actividadEnviada = actividadLocal;
+      peticionSegura("/sesion/actividad",{method:"POST"}).catch(() => { actividadEnviada = 0; });
+    }
+  };
+  document.addEventListener("pointerdown",registrarActividad,{passive:true});
+  document.addEventListener("keydown",registrarActividad);
+  setInterval(comprobarInactividad,5000);
+  document.addEventListener("visibilitychange",comprobarInactividad);
+  window.addEventListener("pageshow", evento => {
+    comprobarInactividad();
+    if (evento.persisted && !sesionBloqueada) peticionSegura("/sesion/actividad",{method:"POST"}).catch(() => {});
+  });
+}
 async function solicitar(ruta, opciones) {
-  const respuesta = await fetch(ruta, opciones);
+  const respuesta = await peticionSegura(ruta, opciones);
   const datos = await respuesta.json();
   if (!respuesta.ok) {
     const error = new Error(datos.error || "Se ha producido un error.");
@@ -526,7 +567,7 @@ function mostrarDetalleOrden(datos) {
   el("orden-firma-estado").textContent=datos.recepcion
     ?"Recepción firmada en la demo por "+datos.recepcion.firmante+" · "+datos.recepcion.fecha
     :"Recepción pendiente de firma. La orden de prueba sigue registrada.";
-  el("orden-firmar").classList.toggle("oculto",Boolean(datos.recepcion));
+  el("orden-firmar").classList.toggle("oculto",Boolean(datos.recepcion) || document.body.dataset.perfil === "laboratorio");
   el("orden-resguardo").classList.toggle("oculto",!datos.recepcion);
   el("orden-resguardo").href="/api/ordenes/"+o.id+"/resguardo";
   pintarIntervenciones(datos.intervenciones||[],datos.minutos_totales||0);
@@ -1076,7 +1117,7 @@ el("agenda-fecha").value = ultimoDiaAgenda;
 el("agenda-fecha-cita").value = el("agenda-fecha").value;
 datosInicialesCita = JSON.stringify(leerCita());
 window.addEventListener("beforeunload", e => {
-  if (el("agenda").classList.contains("oculto") || !citaConCambios()) return;
+  if (sesionBloqueada || el("agenda").classList.contains("oculto") || !citaConCambios()) return;
   e.preventDefault();
   e.returnValue = "";
 });

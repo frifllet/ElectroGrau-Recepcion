@@ -48,7 +48,7 @@
     $("lab-form").scrollIntoView({block:"start"});
   }
   async function api(url, opciones) {
-    const r = await fetch(url, opciones);
+    const r = await peticionSegura(url, opciones);
     const datos = await r.json().catch(() => ({}));
     if (!r.ok) {
       const error = new Error(datos.error || "Error de comunicación.");

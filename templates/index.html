@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#061012">
+  <meta name="csrf-token" content="{{ csrf }}">
   <meta name="application-name" content="ElectroGrau Gestión">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="ElectroGrau">
@@ -11,29 +12,35 @@
   <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
   <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/electrograu-v1-180.png') }}">
   <link rel="manifest" href="{{ url_for('static', filename='electrograu.webmanifest') }}?v=1">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=131">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=132">
 </head>
-<body>
+<body data-inactividad="{{ config.SEG_INACTIVIDAD }}" data-perfil="{{ usuario.perfil }}">
+  {% set recepcion = usuario.perfil in ('administrador','recepcion') %}
+  {% set laboratorio = usuario.perfil in ('administrador','laboratorio') %}
   <header class="cabecera">
-    <button id="logo-laboratorio" class="marca marca-enlace" type="button" aria-label="Abrir Laboratorio técnico" title="Laboratorio técnico · acceso interno">
+    <button id="logo-laboratorio" class="marca marca-enlace" type="button" aria-label="Abrir Laboratorio técnico" title="Laboratorio técnico · acceso interno" {% if not laboratorio %}disabled{% endif %}>
       <img class="logo-real" src="{{ url_for('static', filename='img/logo-electrograu.webp') }}" alt="ElectroGrau · Electrónica y programación · Diagnosis avanzada del automóvil">
       <div class="logo-respaldo" aria-hidden="true">ELECTRO<span>GRAU</span><small>ELECTRÓNICA · PROGRAMACIÓN</small></div>
     </button>
     <div class="cabecera-derecha">
-      <button id="abrir-agenda" class="agenda-header" type="button" aria-label="Abrir la agenda de citas">
+      <button id="abrir-agenda" class="agenda-header{% if not recepcion %} oculto{% endif %}" type="button" aria-label="Abrir la agenda de citas">
         <span class="agenda-icono">▦</span><span id="reloj" class="fecha-texto"></span><strong id="hora-actual"></strong><span class="agenda-enlace">Agenda ↗</span>
       </button>
+      <form method="post" action="{{ url_for('cerrar_sesion') }}" class="salir-sesion">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <button type="submit" class="boton-secundario">Cerrar sesión</button>
+      </form>
     </div>
   </header>
 
   <main class="contenedor">
     <section id="inicio-panel" class="pantalla-inicio" aria-label="Panel principal">
       <div class="cuatro-accesos">
-        <button id="btn-vehiculo" class="gran-boton vehiculo" type="button">
+        <button id="btn-vehiculo" class="gran-boton vehiculo{% if not recepcion %} oculto{% endif %}" type="button">
           <span class="detalle-angulo"></span><span class="fotografia"></span>
           <span class="contenido-boton"><span class="textos"><small>RECEPCIÓN DE</small><strong>VEHÍCULOS</strong></span></span>
         </button>
-        <button id="btn-modulo" class="gran-boton servicio" type="button">
+        <button id="btn-modulo" class="gran-boton servicio{% if not recepcion %} oculto{% endif %}" type="button">
           <span class="detalle-angulo"></span><span class="fotografia"></span>
           <span class="contenido-boton"><span class="textos"><small>RECEPCIÓN DE</small><strong>SERVICIO</strong></span></span>
         </button>
@@ -41,21 +48,21 @@
           <span class="detalle-angulo"></span><span class="fotografia"></span>
           <span class="contenido-boton"><span class="textos"><small>ESTADO DE</small><strong>TRABAJOS</strong><span class="detalle-boton">En curso · Entrega · Facturar · Cobro</span></span></span>
         </button>
-        <button id="btn-clientes" class="gran-boton clientes" type="button">
+        <button id="btn-clientes" class="gran-boton clientes{% if not recepcion %} oculto{% endif %}" type="button">
           <span class="detalle-angulo"></span><span class="fotografia"></span>
           <span class="contenido-boton"><span class="textos"><small>GESTIÓN DE</small><strong>CLIENTES</strong><span class="detalle-boton">Gestión y búsqueda</span></span></span>
         </button>
-        <button id="btn-agenda" class="gran-boton agenda-tarjeta" type="button">
+        <button id="btn-agenda" class="gran-boton agenda-tarjeta{% if not recepcion %} oculto{% endif %}" type="button">
           <span class="detalle-angulo"></span><span class="fotografia"></span>
           <span class="contenido-boton"><span class="textos"><small>AGENDA Y</small><strong>CITAS</strong><span class="detalle-boton">Planificación diaria</span></span></span>
         </button>
-        <button id="btn-empresa" class="gran-boton empresa-tarjeta" type="button">
+        <button id="btn-empresa" class="gran-boton empresa-tarjeta{% if usuario.perfil != 'administrador' %} oculto{% endif %}" type="button">
           <span class="detalle-angulo"></span><span class="fotografia"></span>
           <span class="contenido-boton"><span class="textos"><small>CONTROL DE</small><strong>EMPRESA</strong><span class="detalle-boton">Administración y gastos</span></span></span>
         </button>
       </div>
-      <div class="acceso-laboratorio"><button id="btn-laboratorio" type="button" class="boton-lab" title="Biblioteca y procedimientos internos">⌁ <span>Laboratorio técnico</span><span aria-hidden="true">→</span></button></div>
-      <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción V0.12.7 · SQLite local de prueba · No introducir datos reales</p>
+      <div class="acceso-laboratorio{% if not laboratorio %} oculto{% endif %}"><button id="btn-laboratorio" type="button" class="boton-lab" title="Biblioteca y procedimientos internos">⌁ <span>Laboratorio técnico</span><span aria-hidden="true">→</span></button></div>
+      <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción V0.13.0 · SQLite local de prueba · No introducir datos reales</p>
     </section>
 
     <section id="formulario" class="panel oculto">
@@ -278,7 +285,7 @@
         <button type="button" class="tab-trabajo activo" data-tab="entrada">Recepción</button>
         <button type="button" class="tab-trabajo" data-tab="diario">Seguimiento</button>
         <button type="button" class="tab-trabajo" data-tab="archivos">Archivos</button>
-        <button type="button" class="tab-trabajo" data-tab="cierre">Cierre</button>
+        <button type="button" class="tab-trabajo{% if not recepcion %} oculto{% endif %}" data-tab="cierre">Cierre</button>
       </nav>
       <div id="tab-entrada" class="panel-tab-trabajo">
         <p id="orden-firma-estado" class="secundario"></p>
@@ -545,7 +552,7 @@
     </section>
   </main>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=130"></script>
-  <script src="{{ url_for('static', filename='js/laboratorio.js') }}?v=6"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=131"></script>
+  <script src="{{ url_for('static', filename='js/laboratorio.js') }}?v=7"></script>
 </body>
 </html>

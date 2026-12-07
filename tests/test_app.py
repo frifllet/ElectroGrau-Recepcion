@@ -1,18 +1,8 @@
 """Pruebas funcionales del prototipo V0.6 con BD temporal independiente."""
 import sqlite3
 
-import pytest
 import app as modulo
-
-
-@pytest.fixture
-def cliente_api(tmp_path, monkeypatch):
-    # Evita escribir en la base de datos normal durante los tests.
-    monkeypatch.setitem(modulo.app.config, "DATABASE", str(tmp_path / "demo-test.sqlite3"))
-    modulo.inicializar()
-    modulo.app.config["TESTING"] = True
-    with modulo.app.test_client() as client:
-        yield client
+from conftest import autenticar
 
 
 def test_pagina_inicio(cliente_api):
@@ -119,6 +109,7 @@ def test_agenda_reintentos_paralelos_y_coincidencia_confirmada(cliente_api):
     datos = {"fecha": "2027-03-19", "hora": "16:30", "nombre": "Taller ficticio", "concepto": "Revisión"}
     def crear(_):
         with modulo.app.test_client() as dispositivo:
+            autenticar(dispositivo)
             return dispositivo.post(ruta, json=datos, headers={"Idempotency-Key": "misma-pulsacion"})
     with ThreadPoolExecutor(max_workers=2) as grupo:
         primero, reintento = grupo.map(crear, range(2))
@@ -143,6 +134,7 @@ def test_agenda_rechaza_edicion_y_borrado_con_revision_antigua(cliente_api):
     assert cliente_api.put(ruta, json={"estado":"Confirmada"}).status_code == 428
     assert cliente_api.delete(ruta).status_code == 428
     with modulo.app.test_client() as segundo:
+        autenticar(segundo)
         actual = segundo.put(ruta, json={"revision":0,"estado":"Confirmada"})
     assert actual.status_code == 200 and actual.json["revision"] == 1
     conflicto = cliente_api.put(ruta, json={"revision":0,"observaciones":"Edición antigua"})
