@@ -107,7 +107,7 @@ async function cargarInforme(){
     ["Trabajos pendientes de facturar",dato.pendientes,f=>f.numero+" · "+f.nombre+" · "+dinero(f.total)],
     ["Liquidaciones preparadas",dato.preparadas,f=>"#"+f.id+" · "+f.nombre+" · "+dinero(f.total)],
     ["Facturas pendientes de cobro",dato.pendientes_cobro,f=>f.factura+" · "+f.nombre+" · "+dinero(f.saldo)],
-    ["Cobros registrados",dato.cobros,f=>f.fecha+" · "+f.factura+" · "+dinero(f.importe)],
+    ["Cobros registrados",dato.cobros,f=>f.fecha+" · "+(f.factura || "Anticipo")+" · "+dinero(f.importe)],
     ["Gastos del periodo",dato.gastos,f=>f.fecha+" · "+f.proveedor+" · "+dinero(f.total)],
     ["Gastos pendientes de entregar a gestoría",dato.gastos_gestoria,f=>f.factura+" · "+f.proveedor],
   ]){
@@ -352,15 +352,16 @@ async function cargarMovimientos(){
   listaEco("eco-movimientos",datos.map(f=>f.fecha+" · "+dinero(f.importe)+" · "+f.forma+" · "+f.referencia));
 }
 async function cargarCobros(){
-  const datos=await eco("cobros");
-  listaEco("eco-saldos",datos.map(f=>f.factura+" · "+f.nombre+" · "+f.estado+" · Cobrado "+dinero(f.cobrado)+
-    " · Saldo "+dinero(f.saldo)+" · Vence "+f.vence));
-  opciones("cobro-liquidacion",datos.map(f=>[f.id,f.factura+" · "+f.nombre]));
+  const datos=await eco("cobros?incluir_preparadas=1");
+  const etiqueta = f => (f.factura || "Liquidación "+f.id)+" · "+f.nombre;
+  listaEco("eco-saldos",datos.map(f=>etiqueta(f)+" · "+f.estado+" · Cobrado "+dinero(f.cobrado)+
+    " · Saldo "+dinero(f.saldo)+(f.vence ? " · Vence "+f.vence : "")));
+  opciones("cobro-liquidacion",datos.map(f=>[f.id,etiqueta(f)]));
   await cargarMovimientos();
 }
 $e("cobro-liquidacion")?.addEventListener("change",()=>cargarMovimientos().catch(e=>avisoEco(e.message,true)));
 enviar("eco-cobro",async form=>{
-  const d=leer(form),huella=JSON.stringify(d);
+  const d={...leer(form),anticipo:form.elements.anticipo.checked},huella=JSON.stringify(d);
   if(intentoCobro?.huella!==huella)intentoCobro={huella,clave:crypto.randomUUID()};
   await eco("liquidaciones/"+d.liquidacion+"/cobros","POST",d,{"Idempotency-Key":intentoCobro.clave});
   intentoCobro=null;form.importe.value="";await cargarCobros();

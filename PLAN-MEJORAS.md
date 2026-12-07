@@ -1,0 +1,36 @@
+# Plan técnico de consolidación de ElectroGrau Gestión
+
+Base de trabajo: V0.17.1, commit `af08491`, comprobado en `main` de GitHub. Flask y Waitress sirven las páginas Jinja y las API. La aplicación comparte SQLite entre los módulos. Tailscale proporciona el acceso HTTPS. Las copias cifradas conservan SQLite y los almacenes de archivos.
+
+| Mejora | Punto de partida | Trabajo técnico |
+|---|---|---|
+| 1. Trabajos en proceso | Estados y seguimiento en `app.py` | Migración aditiva para el subestado técnico y el autor en el historial. Mantener sin clasificar las órdenes anteriores. Validar y actualizar en una transacción. |
+| 2. Trabajos finalizados | Entregas, liquidaciones y cobros separados | Derivar el filtro desde las relaciones existentes. Evaluar los cobros al nivel de factura agrupada y conservar el anticipo como cobro. La existencia de una liquidación sin número de factura no equivale a facturación. |
+| 3. Intervenciones anteriores | Detalle, historial, anexos y recepción firmada existentes | Abrir en consulta, edición explícita con descarte y auditoría. Conservar instantáneas y archivos originales. Las anotaciones se añaden al historial técnico. Revisar la integridad de resguardos y entregas desde servidor. |
+| 4. Agenda | API con revisiones, idempotencia, sincronización y recepción directa | Calendario auxiliar, controles de periodo, formulario bajo demanda y cuadrículas. Reutilizar las operaciones de cita y los selectores nativos. |
+| 5. Usuarios | Gestión y reautenticación ya presentes | Lista de consulta y formularios bajo demanda. Mantener las comprobaciones del último administrador y la revocación. |
+| 6. Copias | AES-GCM, verificación y restauración en destino separado | Comprobar la tarea de Windows, recuperación de ejecuciones omitidas y configuración de horario. Separar copia local verificada de sincronización remota confirmada. Ensayar restauración aislada. |
+| 7. Actividad | Auditoría y filtros existentes | Revisar filtros de intervalo, presentación y consulta; conservar el control de acceso y la protección del historial. |
+| 8. Almacenamiento | Configuración y diagnóstico existentes | Presentar origen, estado y uso de cada almacén de forma legible, ocultando secretos y conservando la separación. |
+| 9. Exportaciones económicas | Generador común y panel económico | Independizar selección, filtros y descargas. Validar que el informe filtrado y el archivo coincidan. |
+| 10. Valoración de órdenes | Valoración, catálogo e imputaciones existentes | Integrar búsqueda, tarifa aplicable y consumo desde la orden. Mantener instantáneas de precio y controlar concurrencia del inventario. |
+| 11. Condiciones comerciales | Preferencias económicas por cliente | Incorporarlas a la ficha existente bajo sus permisos. Migrar únicamente los campos nuevos que se necesiten. |
+| 12. Gestión económica | Cobros, liquidaciones y exportaciones separados | Unificar la navegación de trabajos, gestoría y cobros sobre los identificadores actuales y verificar que no se repitan operaciones. |
+| 13. Facturación | Registro de facturas externas por liquidación | Revisar normativa y opciones aplicables con fuentes oficiales antes de diseñar. Diseñar emisión en pruebas, numeración transaccional, rectificación, histórico, PDF y exportación. La activación real requiere autorización. |
+| 14. Facturas recibidas y gastos | Gastos económicos y vínculos en compras | Una ficha documental compartida e integración con proveedor, pedido, pagos e inventario; ensayar detección y conciliación de duplicados. |
+| 15. Domiciliaciones | Mandatos y propuestas SEPA existentes | Simplificar los pasos y comprobar formatos en pruebas con la entidad bancaria antes de generar archivos reales. |
+| 16. Permisos | Roles base con autorizaciones adicionales por módulo | Centralizar la matriz y auditar cada ruta y API. Mantener equivalencias y probar denegaciones antes de cambiar permisos operativos. |
+| 17. Compras e inventario | Proveedores, pedidos, movimientos, equipos y licencias | Consolidar facturas con la mejora 14 y reutilizar consumos con la 10. Vincular sin replicar expedientes, licencias ni movimientos. |
+| 18. Dirección | Informes, tiempos, costes y escenarios | Conciliar valores con órdenes, facturación, costes y cobros. Explicitar datos incompletos y separar previsiones de resultados reales. |
+
+## Validación por fase
+
+Partir de una copia verificada y probar migraciones repetidas sobre SQLite aislada. Ejecutar regresión completa y comprobar en navegador los procedimientos afectados. Registrar aparte cualquier comprobación pendiente en Safari sobre dispositivos físicos. Mantener los cambios por fase y publicar únicamente código, pruebas y documentación apta para GitHub. Las operaciones fiscales y bancarias reales quedan sujetas a aprobación.
+
+## Fase 1 · V0.18.0
+
+- `app.py` y `economia.py` incorporan los subestados, la situación de las órdenes finalizadas y el registro expreso de anticipos en liquidaciones preparadas. La situación de cobro se calcula para la factura completa, incluidas las facturas agrupadas.
+- `templates/index.html`, `static/css/style.css` y `static/js/app.js` presentan los filtros, el seguimiento en modo consulta y las vistas de agenda. Los controles de cobro de `templates/economia.html` y `static/js/economia.js` muestran las liquidaciones preparadas como destino de un anticipo.
+- La migración añade `ordenes.subestado`, vacío en registros anteriores, y `historial_ordenes.usuario`, nulo para eventos anteriores. Los nombres de usuario se obtienen de la sesión en los cambios nuevos. Los resguardos firmados se conservan en su instantánea original.
+- Preparación y verificación con copias y bases aisladas. La activación en taller requiere autorización para migrar su SQLite operativa. Queda pendiente la comprobación en Safari en iPad e iPhone físicos.
+- Resultado: 69 pruebas de regresión superadas y verificación específica de la migración desde el esquema anterior y del anticipo aplicado a una factura agrupada. En Edge de Windows se comprobó la creación y edición de citas, las cuadrículas, los filtros y la consulta y edición del seguimiento. Las interacciones táctiles y el ancho se comprobaron por emulación a 1024 × 768, 768 × 1024 y 390 × 844.

@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=139">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/catalogo.css') }}?v=1">
   <script defer src="{{ url_for('static', filename='js/clientes.js') }}?v=1"></script>
-  <script defer src="{{ url_for('static', filename='js/economia.js') }}?v=7"></script>
+  <script defer src="{{ url_for('static', filename='js/economia.js') }}?v=8"></script>
   <script defer src="{{ url_for('static', filename='js/sesion.js') }}?v=1"></script>
 </head>
 <body data-inactividad="{{ plazo_sesion }}">
@@ -110,11 +110,13 @@
     <section id="eco-cobros" class="oculto">
       <h2>Cobros</h2><ul id="eco-saldos"></ul>
       <form id="eco-cobro">
-        {{ selector('cobro-liquidacion','Factura') }}{{ campo('cobro-fecha','Fecha','date') }}
+        {{ selector('cobro-liquidacion','Factura o liquidación preparada') }}{{ campo('cobro-fecha','Fecha','date') }}
         {{ campo('cobro-importe','Importe en euros') }}{{ selector('cobro-forma','Forma de pago') }}
-        {{ campo('cobro-referencia','Referencia','text',false) }}{{ guardar('Registrar cobro') }}
+        {{ campo('cobro-referencia','Referencia','text',false) }}
+        <label><input type="checkbox" name="anticipo"> Registrar como anticipo si el pago precede a la factura</label>
+        {{ guardar('Registrar cobro') }}
       </form>
-      <h3>Movimientos de la factura seleccionada</h3><ul id="eco-movimientos"></ul>
+      <h3>Movimientos de la liquidación seleccionada</h3><ul id="eco-movimientos"></ul>
     </section>
     {% endif %}
     {% if 'gastos' in g.economia %}

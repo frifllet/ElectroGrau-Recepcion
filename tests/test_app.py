@@ -408,6 +408,29 @@ def test_v09_abrir_editar_estado_e_historial(cliente_api):
     assert cliente_api.get(f"/api/ordenes/{oid}").get_json()["orden"]["estado"] == "En proceso"
 
 
+def test_subestado_tecnico_y_autor_persisten(cliente_api):
+    cliente = cliente_api.post("/api/clientes", json={"nombre": "Taller de prueba"}).json
+    orden = cliente_api.post("/api/ordenes", json={
+        "cliente_id": cliente["id"], "tipo": "modulo", "descripcion": "Diagnosis"
+    }).json
+    ruta = f"/api/ordenes/{orden['id']}"
+    with modulo.conexion() as db:
+        db.execute("ALTER TABLE ordenes DROP COLUMN subestado")
+        db.execute("ALTER TABLE historial_ordenes DROP COLUMN usuario")
+    modulo.inicializar()
+    inicial = cliente_api.get(ruta).json
+    assert inicial["orden"]["subestado"] == ""
+    assert inicial["historial"][0]["usuario"] is None
+    datos = {"estado": "En proceso", "referencia": "", "descripcion": "Diagnosis"}
+    assert cliente_api.put(ruta, json={**datos, "subestado": "No permitido"}).status_code == 400
+    espera = "Pendiente de material"
+    assert cliente_api.put(ruta, json={**datos, "subestado": espera}).status_code == 200
+    modulo.inicializar()
+    assert cliente_api.get("/api/ordenes").json[0]["subestado"] == espera
+    evento = next(e for e in cliente_api.get(ruta).json["historial"] if e["accion"] == "Subestado técnico")
+    assert evento["usuario"] and evento["fecha"] and espera in evento["detalle"]
+
+
 def test_v09_finalizar_archivar_y_reabrir(cliente_api):
     c = cliente_api.post("/api/clientes", json={"nombre": "Cliente ficticio"}).get_json()
     creada = cliente_api.post("/api/ordenes", json={
@@ -421,6 +444,9 @@ def test_v09_finalizar_archivar_y_reabrir(cliente_api):
         })
     assert cliente_api.get("/api/resumen").get_json()["ordenes_en_curso"] == 1
     assert cambiar("Finalizado").status_code == 200
+    assert cliente_api.get("/api/ordenes").json[0]["situacion_final"] == "Pendiente de entrega"
+    assert cliente_api.post(f"/api/ordenes/{oid}/entrega", json={"receptor": "Prueba"}).status_code == 201
+    assert cliente_api.get("/api/ordenes").json[0]["situacion_final"] == "Entregado pendiente de facturar"
     assert cliente_api.get("/api/resumen").get_json()["ordenes_en_curso"] == 0
     assert cambiar("Archivado").status_code == 200
     assert cliente_api.get("/api/ordenes").get_json()[0]["estado"] == "Archivado"

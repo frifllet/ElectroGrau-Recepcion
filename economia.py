@@ -455,17 +455,21 @@ def configurar(app, conexion):
                 return jsonify(id=previo["id"])
             fila=db.execute("""SELECT total,factura,fecha_factura,COALESCE((SELECT SUM(importe) FROM eco_cobros
                    WHERE liquidacion_id=?),0) AS pagado FROM eco_liquidaciones WHERE id=?""",(id_,id_)).fetchone()
-            if not fila or not fila["factura"] or fecha<fila["fecha_factura"] or not 0<importe<=fila["total"]-fila["pagado"]:
-                raise ValueError("El cobro requiere factura, fecha posterior o igual y un importe dentro del saldo.")
+            if not fila or not 0<importe<=fila["total"]-fila["pagado"]:
+                raise ValueError("El importe debe estar dentro del saldo de la liquidación.")
+            anticipo = not fila["factura"] or fecha < fila["fecha_factura"]
+            if anticipo and datos.get("anticipo") is not True:
+                raise ValueError("Confirma el anticipo para registrar un cobro anterior a la factura.")
             id_cobro=db.execute("INSERT INTO eco_cobros(liquidacion_id,fecha,importe,forma,referencia,intento) VALUES (?,?,?,?,?,?)",
                                 (id_,fecha,importe,medio,ref,intento)).lastrowid
-            auditar(db,"registrar_cobro","liquidaciones",id_)
+            auditar(db,"registrar_anticipo" if anticipo else "registrar_cobro","liquidaciones",id_)
             return jsonify(id=id_cobro),201
 
     @bp.get("/api/economia/cobros")
     def facturas_cobro():
         with closing(conexion()) as db:
-            return jsonify([f for f in _facturas(db) if f["factura"]])
+            filas = _facturas(db)
+            return jsonify(filas if request.args.get("incluir_preparadas")=="1" else [f for f in filas if f["factura"]])
 
     @bp.route("/api/economia/gastos",methods=["GET","POST"])
     def gastos():

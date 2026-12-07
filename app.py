@@ -28,7 +28,7 @@ import copias_cifradas
 import economia
 
 app = Flask(__name__)
-app.config["VERSION"] = "V0.17.1"
+app.config["VERSION"] = "V0.18.0"
 app.json.ensure_ascii = False
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 app.config.setdefault("DATABASE", str(Path(__file__).resolve().parent / "instance" / "electrograu_demo.sqlite3"))
@@ -41,6 +41,10 @@ app.config["LAB_MAX_ENTRADAS"] = int(os.environ.get("ELECTROGRAU_LAB_MAX_ENTRADA
 TIPOS_CLIENTE = {"particular", "taller", "empresa"}
 TIPOS_ORDEN = {"vehiculo": "Vehículo", "modulo": "Módulo electrónico"}
 ESTADOS_ORDEN = {"Recibido", "En proceso", "Finalizado", "Archivado"}
+SUBESTADOS_PROCESO = (
+    "En diagnosis", "Pendiente de presupuesto", "Pendiente de autorización del cliente",
+    "Pendiente de material", "En reparación o programación", "En comprobación final",
+)
 
 
 def conexion():
@@ -173,6 +177,11 @@ def inicializar():
         columnas = {fila["name"] for fila in db.execute("PRAGMA table_info(ordenes)")}
         if "objeto_id" not in columnas:
             db.execute("ALTER TABLE ordenes ADD COLUMN objeto_id INTEGER REFERENCES objetos(id)")
+        if "subestado" not in columnas:
+            db.execute("ALTER TABLE ordenes ADD COLUMN subestado TEXT NOT NULL DEFAULT ''")
+        columnas_historial = {fila["name"] for fila in db.execute("PRAGMA table_info(historial_ordenes)")}
+        if "usuario" not in columnas_historial:
+            db.execute("ALTER TABLE historial_ordenes ADD COLUMN usuario TEXT")
         columnas_adjuntos = {fila["name"] for fila in db.execute("PRAGMA table_info(adjuntos)")}
         if "descripcion" not in columnas_adjuntos:
             db.execute("ALTER TABLE adjuntos ADD COLUMN descripcion TEXT NOT NULL DEFAULT ''")
@@ -234,7 +243,7 @@ def permisos_portada():
 
 @app.get("/")
 def inicio():
-    return render_template("index.html",**permisos_portada())
+    return render_template("index.html", subestados_proceso=SUBESTADOS_PROCESO, **permisos_portada())
 
 
 @app.get("/control-empresa")
@@ -266,7 +275,22 @@ def listar_clientes():
 @app.get("/api/ordenes")
 def listar_ordenes():
     with conexion() as db:
-        filas = db.execute("SELECT * FROM ordenes ORDER BY id").fetchall()
+        filas = db.execute("""
+            SELECT o.*, CASE
+              WHEN o.estado!='Finalizado' THEN NULL
+              WHEN e.orden_id IS NULL THEN 'Pendiente de entrega'
+              WHEN NULLIF(TRIM(l.factura),'') IS NULL THEN 'Entregado pendiente de facturar'
+              WHEN COALESCE(c.importe,0)>=l.total THEN 'Facturado y cobrado'
+              WHEN c.importe>0 THEN 'Facturado parcialmente cobrado'
+              ELSE 'Facturado pendiente de cobro'
+            END AS situacion_final
+            FROM ordenes o LEFT JOIN entregas e ON e.orden_id=o.id
+            LEFT JOIN eco_liquidacion_orden lo ON lo.orden_id=o.id
+            LEFT JOIN eco_liquidaciones l ON l.id=lo.liquidacion_id
+            LEFT JOIN (SELECT liquidacion_id, SUM(importe) importe FROM eco_cobros GROUP BY liquidacion_id) c
+                ON c.liquidacion_id=l.id
+            ORDER BY o.id
+        """).fetchall()
     return jsonify([orden_publica(x) for x in filas])
 
 
@@ -278,7 +302,7 @@ def detalle_orden(orden_id):
         if orden is None:
             return jsonify({"error": "Orden no encontrada."}), 404
         historial = db.execute(
-            "SELECT id,fecha,accion,detalle FROM historial_ordenes "
+            "SELECT id,fecha,accion,detalle,usuario FROM historial_ordenes "
             "WHERE orden_id=? ORDER BY id DESC", (orden_id,)).fetchall()
         recepcion = db.execute("SELECT fecha,firmante,informacion_entregada,"
             "modo_presupuesto,importe_presupuesto,aceptacion_presupuesto,huella_sha256 "
@@ -319,20 +343,25 @@ def actualizar_orden(orden_id):
         if anterior is None:
             return jsonify({"error": "Orden no encontrada."}), 404
         cambios = []
+        subestado = datos.get("subestado", anterior["subestado"]) if estado == "En proceso" else ""
+        if subestado != "" and subestado not in SUBESTADOS_PROCESO:
+            return jsonify({"error": "Subestado de trabajo no válido."}), 400
         if anterior["estado"] != estado:
             cambios.append(("Estado", anterior["estado"], estado))
+        if anterior["subestado"] != subestado:
+            cambios.append(("Subestado técnico", anterior["subestado"], subestado))
         if anterior["descripcion"] != descripcion:
             cambios.append(("Trabajo solicitado", anterior["descripcion"], descripcion))
         if anterior["referencia"] != referencia:
             cambios.append(("Referencia", anterior["referencia"], referencia))
         if cambios:
-            db.execute("UPDATE ordenes SET referencia=?, descripcion=?, estado=? WHERE id=?",
-                       (referencia, descripcion, estado, orden_id))
+            db.execute("UPDATE ordenes SET referencia=?, descripcion=?, estado=?, subestado=? WHERE id=?",
+                       (referencia, descripcion, estado, subestado, orden_id))
             for campo, antes, despues in cambios:
                 detalle = f"{campo}: {antes or '(vacío)'} → {despues or '(vacío)'}"
                 db.execute(
-                    "INSERT INTO historial_ordenes(orden_id,fecha,accion,detalle) "
-                    "VALUES (?,?,?,?)", (orden_id, ahora, campo, detalle))
+                    "INSERT INTO historial_ordenes(orden_id,fecha,accion,detalle,usuario) "
+                    "VALUES (?,?,?,?,?)", (orden_id, ahora, campo, detalle, seguridad.usuario_actual()["nombre"]))
         orden = db.execute("SELECT * FROM ordenes WHERE id=?", (orden_id,)).fetchone()
     return jsonify({"orden": orden_publica(orden), "cambios": len(cambios)})
 

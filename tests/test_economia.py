@@ -68,6 +68,27 @@ def test_economia_importes_agrupacion_y_exportaciones(cliente_api):
     assert any(c.value=="=Texto ficticio" and c.data_type=="s" for fila in hoja for c in fila)
     pdf=cliente_api.get(RAIZ+f"liquidaciones/{liq}.pdf")
     assert "NO ES UNA FACTURA FISCAL" in PdfReader(BytesIO(pdf.data)).pages[0].extract_text()
+    ruta = RAIZ + f"liquidaciones/{liq}"
+    hoy = date.today().isoformat()
+    for orden in ordenes:
+        assert cliente_api.post(f"/api/ordenes/{orden['id']}/entrega", json={"receptor": "Prueba"}).status_code == 201
+
+    def comprobar_situacion(esperada):
+        assert [o["situacion_final"] for o in cliente_api.get("/api/ordenes").json] == [esperada, esperada]
+
+    comprobar_situacion("Entregado pendiente de facturar")
+    anticipo = {"fecha": hoy, "importe": "20.00", "forma": "Transferencia", "anticipo": True}
+    cabecera = {"Idempotency-Key": "anticipo-agrupado"}
+    registro = cliente_api.post(ruta + "/cobros", headers=cabecera, json=anticipo)
+    assert registro.status_code == 201
+    assert cliente_api.post(ruta + "/cobros", headers=cabecera, json=anticipo).json == registro.json
+    comprobar_situacion("Entregado pendiente de facturar")
+    assert cliente_api.post(ruta + "/factura", data={"factura": "AGRUPADA-FICTICIA", "fecha": hoy}).status_code == 200
+    comprobar_situacion("Facturado parcialmente cobrado")
+    assert cliente_api.post(ruta + "/cobros", headers={"Idempotency-Key": "saldo-agrupado"}, json={
+        "fecha": hoy, "importe": "143.64", "forma": "Transferencia"
+    }).status_code == 201
+    comprobar_situacion("Facturado y cobrado")
 
 
 def test_factura_cobros_gastos_y_restauracion(cliente_api,preparar_app,tmp_path):

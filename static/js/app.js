@@ -103,6 +103,7 @@ async function solicitar(ruta, opciones) {
 }
 
 function mostrar(id) {
+  if (id !== "ficha-orden" && !el("ficha-orden").classList.contains("oculto") && !permitirAbandonarOrden()) return;
   if (id !== "agenda" && !el("agenda").classList.contains("oculto") && !permitirAbandonarCita()) return;
   for (const destino of ["inicio-panel", "formulario", "consultas", "estado", "agenda", "ficha-cliente", "orden-confirmada", "ficha-orden","recepcion-firma","laboratorio-panel"]) {
     el(destino).classList.toggle("oculto", destino !== id);
@@ -504,12 +505,13 @@ function tarjetaOrden(o) {
   linea.append(texto("span", o.fecha, "detalle"));
   const estado=texto("span",o.estado,"estado-orden estado-"+(o.estado||"Recibido").toLowerCase().replace(/ /g,"-"));
   linea.append(estado);
+  const situacion = o.subestado || o.situacion_final;
+  if (situacion) linea.append(texto("span", situacion,"detalle"));
   bloque.append(linea);
   return bloque;
 }
 async function actualizar() {
   const datos = await solicitar("/api/resumen");
-  el("trabajos-curso").textContent = datos.ordenes_en_curso;
   const lista = el("ordenes");
   lista.replaceChildren();
   if (!datos.ordenes_recientes.length) {
@@ -524,19 +526,23 @@ function vista(v) {
   el("filtro-consultas").value = "";
   const titulos = {
     clientes: "Clientes", historial: "Historial de trabajos",
-    curso: "Trabajos en curso", entrega: "Pendientes de entrega",
-    facturar: "Pendientes de facturar", cobrar: "Pendientes de cobro"
+    Recibido: "Trabajos recibidos", "En proceso": "Trabajos en proceso",
+    Finalizado: "Trabajos finalizados", Archivado: "Trabajos archivados"
   };
   el("titulo-consultas").textContent = titulos[v];
   el("volver-estado-trabajos").classList.toggle("oculto",v==="clientes");
   el("info-consultas").textContent = v === "clientes" ? "Clientes ficticios guardados en la base de datos local." :
-    v === "curso" ? "Órdenes recibidas o en proceso. Pulsa cualquier trabajo para abrirlo y actualizarlo." :
-    v === "historial" ? "Historial completo, incluidos trabajos finalizados y archivados. Pulsa para consultar o corregir una orden." :
-    "Este apartado se activará cuando incorporemos estados, facturación y cobros.";
-  el("consulta-cliente-panel").classList.toggle("oculto", !["clientes", "historial", "curso"].includes(v));
+    "Selecciona un trabajo para consultar su ficha.";
+  el("consulta-cliente-panel").classList.remove("oculto");
   el("consulta-alta-cliente").classList.toggle("oculto",v!=="clientes");
-  el("filtro-consultas").classList.toggle("oculto", !["historial", "curso"].includes(v));
-  document.querySelector('label[for="filtro-consultas"]').classList.toggle("oculto", !["historial", "curso"].includes(v));
+  el("filtro-consultas").classList.toggle("oculto", v==="clientes");
+  document.querySelector('label[for="filtro-consultas"]').classList.toggle("oculto", v==="clientes");
+  el("filtros-trabajos").classList.toggle("oculto", !["En proceso","Finalizado"].includes(v));
+  for (const [estado,id] of [["En proceso","filtro-subestado-proceso"],["Finalizado","filtro-subestado-final"]]) {
+    el(id).value = "";
+    el(id).classList.toggle("oculto", v!==estado);
+    el(id).labels[0].classList.toggle("oculto", v!==estado);
+  }
   mostrar("consultas");
   cargarConsulta();
 }
@@ -559,16 +565,12 @@ el("volver-estado-trabajos").addEventListener("click", async () => {
   await actualizar();
 });
 el("filtro-consultas").addEventListener("input", cargarConsulta);
+for (const id of ["filtro-subestado-proceso","filtro-subestado-final"]) el(id).addEventListener("change", cargarConsulta);
 let turnoConsulta=0;
 async function cargarConsulta() {
   const turno=++turnoConsulta;
   const lista = el("lista-consultas");
   lista.replaceChildren();
-  if (["entrega", "facturar", "cobrar"].includes(vistaConsulta)) {
-    const aviso = texto("div", "Todavía no hay seguimiento de entrega, facturación o cobros en esta versión. Los guiones del panel indican que estos datos aún no se calculan.", "aviso-funcion");
-    lista.append(aviso);
-    return;
-  }
   try {
     const url = vistaConsulta === "clientes" ? "/api/clientes" : "/api/ordenes";
     const datos = await solicitar(url);
@@ -577,7 +579,9 @@ async function cargarConsulta() {
     const q = normal(el("filtro-consultas").value.trim());
     const filtrados = datos.filter(obj =>
       (vistaConsulta === "clientes" || !selectorConsulta.cliente || obj.cliente_id===selectorConsulta.cliente.id) &&
-      (vistaConsulta !== "curso" || ["Recibido", "En proceso"].includes(obj.estado)) &&
+      (["clientes","historial"].includes(vistaConsulta) || obj.estado === vistaConsulta) &&
+      (!el("filtro-subestado-proceso").value || obj.subestado === el("filtro-subestado-proceso").value) &&
+      (!el("filtro-subestado-final").value || obj.situacion_final === el("filtro-subestado-final").value) &&
       Object.values(obj).some(valor => normal(valor).includes(q)));
     if (!filtrados.length) {
       lista.append(texto("p", "No hay resultados para esta búsqueda.", "vacio"));
@@ -609,6 +613,31 @@ function marcarOrigenOrden() {
   }
   return "consultas";
 }
+const camposEdicionOrden = ["orden-referencia","orden-estado","orden-subestado","orden-descripcion"];
+const leerEdicionOrden = () => camposEdicionOrden.map(id => el(id).value).join("\u0000");
+let originalOrden = "";
+let editandoOrden = false;
+function editarOrden(activo) {
+  editandoOrden = activo;
+  for (const id of camposEdicionOrden) el(id).disabled = !activo;
+  el("orden-editar").classList.toggle("oculto", activo);
+  for (const id of ["orden-guardar","orden-descartar"]) el(id).classList.toggle("oculto", !activo);
+}
+function permitirAbandonarOrden() {
+  return !guardandoCambiosOrden && (!editandoOrden || originalOrden === leerEdicionOrden() ||
+    window.confirm("Hay cambios sin guardar en la orden. ¿Quieres descartarlos?"));
+}
+function mostrarSubestadoOrden() {
+  el("orden-subestado-campo").classList.toggle("oculto", el("orden-estado").value !== "En proceso");
+}
+el("orden-estado").addEventListener("change",mostrarSubestadoOrden);
+el("orden-editar").addEventListener("click", () => editarOrden(true));
+window.addEventListener("beforeunload", e => {
+  if (!sesionBloqueada && !el("ficha-orden").classList.contains("oculto") && editandoOrden && originalOrden !== leerEdicionOrden()) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
 function mostrarDetalleOrden(datos) {
   const o=datos.orden;
   if(el("orden-valoracion"))el("orden-valoracion").href="/economia?orden="+o.id;
@@ -625,10 +654,14 @@ function mostrarDetalleOrden(datos) {
   el("orden-cliente").textContent="Cliente: "+(o.cliente_nombre || o.cliente || "Cliente");
   el("orden-fecha").textContent=o.fecha;
   el("orden-tipo").textContent=o.tipo;
-  el("orden-estado-actual").textContent=o.estado;
+  el("orden-estado-actual").textContent=[o.estado,o.subestado].filter(Boolean).join(" · ");
   el("orden-referencia").value=o.referencia||"";
   el("orden-estado").value=o.estado;
+  el("orden-subestado").value=o.subestado||"";
   el("orden-descripcion").value=o.descripcion||"";
+  mostrarSubestadoOrden();
+  originalOrden = leerEdicionOrden();
+  editarOrden(false);
   el("orden-firma-estado").textContent=datos.recepcion
     ?"Recepción firmada en la demo por "+datos.recepcion.firmante+" · "+datos.recepcion.fecha
     :"Recepción pendiente de firma. La orden de prueba sigue registrada.";
@@ -648,7 +681,7 @@ function mostrarDetalleOrden(datos) {
     const bloque=document.createElement("article");
     bloque.className="evento-orden";
     bloque.append(texto("strong",evento.accion));
-    bloque.append(texto("span",evento.fecha,"detalle"));
+    bloque.append(texto("span",[evento.fecha,evento.usuario].filter(Boolean).join(" · "),"detalle"));
     bloque.append(texto("p",evento.detalle));
     lista.append(bloque);
   });
@@ -671,11 +704,14 @@ async function recargarOrden() {
   }catch(e){el("orden-mensaje").textContent=e.message;el("orden-mensaje").className="mensaje error";}
 }
 el("orden-descartar").addEventListener("click",()=>{
+  if (!permitirAbandonarOrden()) return;
   recargarOrden();
   el("orden-mensaje").textContent="Cambios sin guardar descartados.";
   el("orden-mensaje").className="mensaje";
 });
 el("orden-volver").addEventListener("click",async()=>{
+  if (!permitirAbandonarOrden()) return;
+  editarOrden(false);
   const origen=origenOrden;
   if(origen==="ficha-cliente" && clienteEnFicha){
     await abrirFicha(clienteEnFicha.id);
@@ -696,7 +732,7 @@ el("orden-volver").addEventListener("click",async()=>{
 });
 el("orden-editor").addEventListener("submit",async(ev)=>{
   ev.preventDefault();
-  if(guardandoCambiosOrden || !ordenActualId)return;
+  if(guardandoCambiosOrden || !ordenActualId || !editandoOrden)return;
   guardandoCambiosOrden=true;
   const boton=el("orden-guardar");
   boton.disabled=true;boton.textContent="Guardando cambios...";
@@ -707,7 +743,8 @@ el("orden-editor").addEventListener("submit",async(ev)=>{
       body:JSON.stringify({
         referencia:el("orden-referencia").value,
         descripcion:el("orden-descripcion").value,
-        estado:el("orden-estado").value
+        estado:el("orden-estado").value,
+        subestado:el("orden-subestado").value
       })
     });
     const nuevo=await solicitar("/api/ordenes/"+ordenActualId);
@@ -1232,22 +1269,34 @@ function cambiarMesAgenda(salto) {
 }
 el("agenda-mes-anterior").addEventListener("click", () => cambiarMesAgenda(-1));
 el("agenda-mes-siguiente").addEventListener("click", () => cambiarMesAgenda(1));
+function cambiarPeriodoAgenda(salto) {
+  if (vistaAgenda === "mes") return cambiarMesAgenda(salto);
+  const fecha = fechaLocalAgenda(el("agenda-fecha").value);
+  seleccionarDiaAgenda(formatoFecha(desplazarDia(fecha, salto * (vistaAgenda === "semana" ? 7 : 1))), false);
+}
+el("agenda-periodo-anterior").addEventListener("click", () => cambiarPeriodoAgenda(-1));
+el("agenda-periodo-siguiente").addEventListener("click", () => cambiarPeriodoAgenda(1));
+el("agenda-hoy").addEventListener("click", () => seleccionarDiaAgenda(formatoFecha(new Date()), false));
+el("agenda-nueva").addEventListener("click", () => {
+  if (permitirAbandonarCita()) mostrarEditorCita(null, true);
+});
 el("agenda-calendario").addEventListener("click", e => {
   const boton = e.target.closest("button[data-fecha]");
   if (boton) seleccionarDiaAgenda(boton.dataset.fecha);
 });
 
-function mostrarEditorCita(cita = null) {
+function mostrarEditorCita(cita = null, abierto = Boolean(cita)) {
   citaEnEdicion = cita;
   el("agenda-form").reset();
+  el("agenda-form").classList.toggle("oculto", !abierto);
+  el("agenda-nueva").setAttribute("aria-expanded", abierto);
   el("agenda-fecha-cita").value = el("agenda-fecha").value;
   if (cita) {
     for (const [campo, id] of Object.entries(camposCita)) el(id).value = cita[campo] ?? "";
     el("agenda-hora").value = cita.hora.split(":").map(parte => parte.padStart(2,"0")).join(":");
   }
-  el("agenda-editor-titulo").textContent = cita ? "Editar cita" : "Programar una entrada ficticia";
-  el("guardar-cita").textContent = cita ? "Guardar cambios" : "Añadir cita de prueba";
-  el("agenda-salir-edicion").classList.toggle("oculto", !cita);
+  el("agenda-editor-titulo").textContent = cita ? "Editar cita" : "Nueva cita";
+  el("guardar-cita").textContent = cita ? "Guardar cambios" : "Guardar cita";
   el("agenda-cancelar-cita").classList.toggle("oculto", !cita || cita.estado === "Cancelada");
   el("agenda-eliminar-cita").classList.toggle("oculto", !cita);
   intentoCreacionCita = null;
@@ -1259,6 +1308,11 @@ function mostrarEditorCita(cita = null) {
   for (const id of Object.values(camposVinculoCita)) el(id).disabled=Boolean(cita?.orden_id);
   cargarVinculosAgenda(cita);
   datosInicialesCita = JSON.stringify(leerCita());
+  if (abierto) {
+    el("agenda-mensaje").textContent = "";
+    el("agenda-editor-titulo").scrollIntoView({block:"start"});
+    el("agenda-editor-titulo").focus({preventScroll:true});
+  }
 }
 
 async function cargarVinculosAgenda(cita = null) {
@@ -1339,7 +1393,14 @@ function pintarCalendario(fecha, inicio, fin, dias) {
   }
 }
 
-function tarjetaCita(c) {
+function tarjetaCita(c, compacta = false) {
+  if (compacta) {
+    const detalle = texto("details", "", "agenda-cita-compacta");
+    const resumen = texto("summary", c.estado === "Cancelada" ? c.nombre + " · CANCELADA" : c.hora + " · " + c.nombre);
+    resumen.dataset.estado = c.estado;
+    detalle.append(resumen, tarjetaCita(c));
+    return detalle;
+  }
   const bloque = texto("article", "", "orden");
   if (c.estado === "Cancelada") {
     bloque.append(texto("strong",c.nombre), texto("p","CANCELADA","agenda-cancelada"));
@@ -1359,9 +1420,6 @@ function tarjetaCita(c) {
   editar.addEventListener("click", () => {
     if (!permitirAbandonarCita()) return;
     mostrarEditorCita(c);
-    el("agenda-mensaje").textContent = "";
-    el("agenda-editor-titulo").scrollIntoView({block:"start"});
-    el("agenda-editor-titulo").focus({preventScroll:true});
   });
   const acciones=texto("div","","acciones-orden");
   if(c.orden_id){
@@ -1392,8 +1450,8 @@ function pintarCitasAgenda(fecha, dias) {
   const mensual = vistaAgenda === "mes";
   const semanal = vistaAgenda === "semana";
   const lunes = lunesAgenda(fecha), domingo = desplazarDia(lunes,6);
-  const inicio = mensual ? new Date(fecha.getFullYear(),fecha.getMonth(),1,12) : semanal ? lunes : fecha;
-  const fin = mensual ? new Date(fecha.getFullYear(),fecha.getMonth()+1,0,12) : semanal ? domingo : fecha;
+  const inicio = mensual ? lunesAgenda(new Date(fecha.getFullYear(),fecha.getMonth(),1,12)) : semanal ? lunes : fecha;
+  const fin = mensual ? desplazarDia(lunesAgenda(new Date(fecha.getFullYear(),fecha.getMonth()+1,0,12)),6) : semanal ? domingo : fecha;
   el("agenda-dia-titulo").textContent = mensual ? "Citas · " + formatoMesAgenda.format(fecha) : semanal
     ? "Semana del " + formatoDiaAgenda.format(lunes) + " al " + formatoDiaAgenda.format(domingo)
     : "Citas · " + formatoDiaAgenda.format(fecha);
@@ -1401,10 +1459,27 @@ function pintarCitasAgenda(fecha, dias) {
     lista.append(texto("p","Cargando citas…","vacio"));
     return;
   }
+  if (mensual || semanal) {
+    const cuadrante = texto("div", "", mensual ? "agenda-cuadrante agenda-mensual" : "agenda-cuadrante agenda-semanal");
+    const hoy = formatoFecha(new Date());
+    for (let dia = inicio; dia <= fin; dia = desplazarDia(dia,1)) {
+      const celda = texto("section", "", "agenda-celda");
+      const clave = formatoFecha(dia);
+      celda.classList.toggle("agenda-celda-externa", mensual && dia.getMonth() !== fecha.getMonth());
+      const enlace = texto("button", dia.toLocaleDateString("es-ES",{weekday:"short",day:"numeric"}), "agenda-celda-dia");
+      enlace.type = "button";
+      enlace.setAttribute("aria-label", formatoDiaAgenda.format(dia));
+      if (clave === hoy) enlace.setAttribute("aria-current","date");
+      enlace.addEventListener("click", () => seleccionarDiaAgenda(clave));
+      celda.append(enlace, ...(dias.get(clave) ?? []).map(cita => tarjetaCita(cita, true)));
+      cuadrante.append(celda);
+    }
+    lista.append(cuadrante);
+    return;
+  }
   for (let dia = inicio; dia <= fin; dia = desplazarDia(dia,1)) {
     const citas = dias.get(formatoFecha(dia)) ?? [];
     if (!citas.length) continue;
-    if (mensual || semanal) lista.append(texto("h4",formatoDiaAgenda.format(dia)));
     lista.append(...citas.map(tarjetaCita));
   }
   if (!lista.childElementCount) lista.append(texto("p",
