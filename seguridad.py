@@ -121,7 +121,7 @@ def configurar(app, conexion):
     def permiso():
         endpoint = request.endpoint
         perfil = g.usuario["perfil"]
-        return (perfil == "administrador" or endpoint in COMUNES | ORDENES
+        return (perfil == "administrador" or endpoint in COMUNES | ORDENES or (endpoint or "").startswith("compras.")
                 or perfil == "recepcion" and (endpoint in RECEPCION or (endpoint or "").startswith(("economia.","catalogo.")))
                 or perfil == "laboratorio" and endpoint in LABORATORIO)
 

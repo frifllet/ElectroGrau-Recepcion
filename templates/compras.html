@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf }}">
+  <meta name="theme-color" content="#061012">
+  <title>Compras e inventario · ElectroGrau</title>
+  <link rel="icon" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=138">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/compras.css') }}?v=1">
+  <script defer src="{{ url_for('static', filename='js/compras.js') }}?v=1"></script>
+  <script defer src="{{ url_for('static', filename='js/sesion.js') }}?v=1"></script>
+</head>
+<body data-inactividad="{{ plazo_sesion }}">
+<main class="contenedor">
+  <section class="panel panel-economia compra-panel">
+    <header class="fila-titulo">
+      <div><img class="logo-real" src="{{ url_for('static', filename='img/logo-electrograu.webp') }}" alt="ElectroGrau"><h1>Compras e inventario</h1></div>
+      <a class="boton-texto" href="/">← Volver a Gestión</a>
+    </header>
+    <nav class="acciones-orden" aria-label="Áreas de compras e inventario">
+      {% set areas = [('panel','Panel de control'),('proveedores','Proveedores'),('pedidos','Compras y pedidos'),('facturas','Facturas recibidas'),('equipos','Equipamiento y herramientas'),('materiales','Inventario y consumibles'),('licencias','Licencias y suscripciones')] %}
+      {% for id, nombre in areas %}
+      {% if 'compras_gestion' in g.compras or id in ('panel','equipos','materiales') %}
+      <button type="button" class="boton-secundario" data-area="{{ id }}" aria-pressed="false">{{ nombre }}</button>
+      {% endif %}
+      {% endfor %}
+    </nav>
+    <h2 id="cmp-titulo"></h2>
+    <p id="cmp-inventario-propio" hidden class="secundario">Registra aquí solo existencias propias de ElectroGrau. Los módulos de clientes se gestionan desde su recepción.</p>
+    <form id="cmp-filtros" class="cuadricula">
+      <label data-filtro="q">Buscar<input type="search" name="q" placeholder="Nombre, referencia o número" autocomplete="off"></label>
+      <label data-filtro="mes" hidden>Mes<input type="month" name="mes"></label>
+      <label data-filtro="desde">Desde<input type="date" name="desde"></label>
+      <label data-filtro="hasta">Hasta<input type="date" name="hasta"></label>
+      <label data-filtro="proveedor">Proveedor<select name="proveedor"></select></label>
+      <label data-filtro="categoria">Categoría<select name="categoria"></select></label>
+    </form>
+    <div id="cmp-acciones" class="acciones-orden"></div>
+    <p id="cmp-aviso" class="mensaje" role="status"></p>
+    <div id="cmp-listado"></div>
+  </section>
+</main>
+<dialog id="cmp-ficha" aria-labelledby="cmp-ficha-titulo">
+  <header class="fila-titulo"><h2 id="cmp-ficha-titulo"></h2><button class="boton-texto" id="cmp-cerrar" type="button">Cerrar</button></header>
+  <p id="cmp-ficha-aviso" class="mensaje" role="status"></p>
+  <div id="cmp-ficha-contenido"></div>
+</dialog>
+</body>
+</html>

@@ -1,0 +1,22 @@
+.compra-panel .logo-real { height: 74px; }
+.compra-panel a { text-decoration: none; }
+.compra-panel [hidden], #cmp-ficha [hidden] { display: none; }
+.compra-indicadores { display: grid; grid-template-columns: repeat(auto-fit,minmax(13rem,1fr)); gap: .75rem; }
+.compra-indicador { padding: .8rem 1rem; border: 1px solid #53666a; border-radius: .65rem; background: #101b20; }
+.compra-indicador h3 { margin: 0 0 .45rem; }
+.compra-indicador strong { color: var(--lima); font-size: 1.25rem; }
+.compra-lista button { text-align: left; }
+.compra-tabla { border-collapse: collapse; width: 100%; }
+.compra-tabla td,.compra-tabla th { border-bottom: 1px solid #53666a; padding: .5rem; text-align: left; }
+.compra-tabla-wrap { overflow-x: auto; }
+#cmp-ficha {
+  color: #e8f4f3; background: #142327; border: 1px solid #537276; border-radius: .75rem;
+  width: min(60rem, calc(100% - 1rem)); max-height: 92dvh; padding: clamp(.85rem,4vw,1.6rem);
+}
+#cmp-ficha::backdrop { background: #000a; }
+#cmp-ficha textarea { min-height: 5rem; }
+#cmp-ficha fieldset { border: 1px solid #53666a; border-radius: .5rem; min-width: 0; }
+#cmp-ficha details { border-bottom: 1px solid #53666a; padding: .75rem 0; }
+#cmp-ficha summary { cursor: pointer; color: var(--lima); }
+#cmp-ficha img { display: block; max-width: min(100%,24rem); max-height: 16rem; object-fit: contain; }
+#cmp-ficha [type="checkbox"] { width: auto; display: inline-block; vertical-align: middle; }

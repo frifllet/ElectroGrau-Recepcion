@@ -6,6 +6,7 @@ const hoyEco = new Intl.DateTimeFormat("sv-SE").format(new Date());
 const tiposCliente = [["*","Todos"],["particular","Particular"],["taller","Taller"],["empresa","Empresa"]];
 let opcionesEco, vistaEco, previaEco, intentoCobro;
 let ordenValorada, permiteAjustar = false, turnoValoracion = 0, turnoServicio = 0, esperaServicio;
+let materialesValoracion=[];
 let pendientesEco=[], facturasEco=[], gastosEco=[], mandatosEco=[], remesaEco=[], cuentasEco=[];
 
 async function eco(ruta, metodo="GET", datos, headers={}) {
@@ -122,6 +123,10 @@ enviar("eco-filtro-informe",cargarInforme);
 function lineaEco(datos={}, servicio=datos.catalogo){
   const f=document.createElement("fieldset");
   f.className="cuadricula";
+  if(datos.material){
+    f.dataset.movimiento=datos.material.id;
+    f.append(textoEco("legend","Consumo de inventario · #"+datos.material.id));
+  }
   if(servicio){
     f.dataset.servicio=servicio.servicio_id;
     f.dataset.revision=servicio.revision;
@@ -162,7 +167,9 @@ async function cargarValoracion(){
   $e("eco-lineas").replaceChildren();
   (v.lineas.length?v.lineas:[{}]).forEach(linea=>lineaEco(linea));
   $e("valor-notas").value=v.observaciones || "";
-  for(const e of $e("eco-valor-form").querySelectorAll("#eco-lineas input,#eco-lineas select,#eco-lineas button,#valor-notas,#valor-servicio,#eco-linea,button[type=submit]"))e.disabled=v.bloqueada;
+  materialesValoracion=v.materiales || [];
+  opciones("valor-material",[["","Seleccionar consumo"],...materialesValoracion.map(m=>[m.id,m.concepto+" · "+m.cantidad])]);
+  for(const e of $e("eco-valor-form").querySelectorAll("#eco-lineas input,#eco-lineas select,#eco-lineas button,#valor-notas,#valor-servicio,#eco-linea,#valor-material,#eco-material,button[type=submit]"))e.disabled=v.bloqueada;
   if(v.total!==undefined)avisoEco(desglose(v)+(v.bloqueada?" · Incluida en una liquidación.":""));
 }
 function cerrarServicios(){
@@ -242,12 +249,21 @@ async function cargarPreferencia(){
 }
 accion("eco-orden-cargar",cargarValoracion);
 accion("eco-linea",()=>lineaEco());
+accion("eco-material",()=>{
+  const m=materialesValoracion.find(x=>x.id===Number($e("valor-material").value));
+  if(!m || ordenValorada!==$e("valor-orden").value)return;
+  if($e("eco-lineas").querySelector('[data-movimiento="'+m.id+'"]'))throw new Error("Ese consumo ya está en la valoración.");
+  const lineas=$e("eco-lineas").querySelectorAll("fieldset");
+  if(lineas.length===1 && !lineas[0].querySelector('[name="concepto"]').value.trim())lineas[0].remove();
+  lineaEco({tipo:"material",concepto:m.concepto,cantidad:m.cantidad,precio:m.precio,material:m});
+});
 $e("pref-cliente")?.addEventListener("change",()=>cargarPreferencia().catch(e=>avisoEco(e.message,true)));
 enviar("eco-valor-form",async form=>{
   if(!ordenValorada || ordenValorada!==$e("valor-orden").value)throw new Error("Carga la valoración de la orden actual antes de guardarla.");
   const orden=ordenValorada;
   const lineas=[...form.querySelectorAll("fieldset")].map(f=>{
     const linea=Object.fromEntries([...f.querySelectorAll("[name]")].map(x=>[x.name,x.value]));
+    if(f.dataset.movimiento)linea.movimiento_id=Number(f.dataset.movimiento);
     return f.dataset.servicio ? {...linea,servicio_id:Number(f.dataset.servicio),
       catalogo_revision:Number(f.dataset.revision),catalogo_linea:f.dataset.linea || null,catalogo_tarifa:f.dataset.tarifa} : linea;
   });
@@ -428,13 +444,17 @@ async function cargarPermisos(){
   for(const p of d.alcances){
     const label=textoEco("label","");
     const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.value=p;
-    label.append(checkbox,p==="ajustar_tarifas" ? "Ajustar tarifas en órdenes" : p);e.append(label);
+    label.append(checkbox,({ajustar_tarifas:"Ajustar tarifas en órdenes",compras_gestion:"Gestionar compras y documentos",
+      inventario_movimientos:"Registrar movimientos de materiales"})[p] || p);e.append(label);
   }
   marcarPermisos();
 }
 function marcarPermisos(){
   const c=cuentasEco.find(x=>x.id===Number($e("permisos-usuario").value));
-  for(const campo of $e("eco-alcances").querySelectorAll("input"))campo.checked=Boolean(c?.permisos.includes(campo.value));
+  for(const campo of $e("eco-alcances").querySelectorAll("input")){
+    campo.disabled=c?.perfil==="laboratorio" && campo.value!=="inventario_movimientos";
+    campo.checked=!campo.disabled && Boolean(c?.permisos.includes(campo.value));
+  }
 }
 $e("permisos-usuario")?.addEventListener("change",marcarPermisos);
 enviar("eco-permisos",async form=>{
@@ -473,21 +493,4 @@ async function iniciarEconomia(){
   if(orden && valorar){$e("valor-orden").value=orden;valorar.click();}
   else botonesEco[0]?.click();
 }
-let ultimoEco=Date.now(), ultimoEnvioEco=ultimoEco;
-function inactividadEco(){
-  if(Date.now()-ultimoEco<Number(document.body.dataset.inactividad)*1000)return false;
-  document.body.style.visibility="hidden";location.replace("/acceso");return true;
-}
-for(const evento of ["pointerdown","keydown"])document.addEventListener(evento,e=>{
-  if(!e.isTrusted || inactividadEco())return;
-  ultimoEco=Date.now();
-  if(ultimoEco-ultimoEnvioEco>15000){
-    ultimoEnvioEco=ultimoEco;
-    fetch("/sesion/actividad",{method:"POST",headers:{"X-CSRF-Token":csrfEco}}).then(r=>{
-      if(r.status===401)location.replace("/acceso");
-    }).catch(()=>{ultimoEnvioEco=0;});
-  }
-},{passive:true});
-setInterval(inactividadEco,5000);
-document.addEventListener("visibilitychange",inactividadEco);
 iniciarEconomia().catch(e=>avisoEco(e.message,true));

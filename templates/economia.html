@@ -8,7 +8,8 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=137">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/catalogo.css') }}?v=1">
   <script defer src="{{ url_for('static', filename='js/clientes.js') }}?v=1"></script>
-  <script defer src="{{ url_for('static', filename='js/economia.js') }}?v=4"></script>
+  <script defer src="{{ url_for('static', filename='js/economia.js') }}?v=6"></script>
+  <script defer src="{{ url_for('static', filename='js/sesion.js') }}?v=1"></script>
 </head>
 <body data-inactividad="{{ plazo_sesion }}">
 {% macro campo(id,rotulo,tipo='text',requerido=true) %}
@@ -60,6 +61,11 @@
           <p id="valor-servicio-aviso" class="secundario" role="status"></p>
         </div>
         <div id="eco-lineas"></div>
+        <div class="acciones-orden">
+          <label for="valor-material">Material consumido en esta orden</label>
+          <select id="valor-material"><option value="">Seleccionar consumo</option></select>
+          <button type="button" class="boton-secundario" id="eco-material">Añadir consumo a valoración</button>
+        </div>
         <button type="button" class="boton-secundario" id="eco-linea">Añadir concepto</button>
         <label for="valor-notas">Observaciones económicas</label><textarea id="valor-notas" maxlength="2000"></textarea>
         {{ guardar('Guardar valoración') }}
@@ -156,7 +162,7 @@
     {% if 'administrar' in g.economia %}
     <section id="eco-administrar" class="oculto">
       <h2>Permisos económicos de Recepción</h2>
-      <form id="eco-permisos">{{ selector('permisos-usuario','Cuenta de Recepción') }}
+      <form id="eco-permisos">{{ selector('permisos-usuario','Cuenta operativa') }}
         <div id="eco-alcances"></div>{{ campo('permisos-clave','Tu contraseña de administrador','password') }}
         {{ guardar('Guardar permisos') }}
       </form>

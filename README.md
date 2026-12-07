@@ -168,3 +168,11 @@ Consulta la [guía de preparación, usuarios, HTTPS, copias y restauración](doc
 Con la aplicación detenida, configura la base y la clave de copias de la instalación y ejecuta `python -m flask --app app catalogo-importar-tarifas RUTA_DEL_LOTE.json`. El comando verifica una copia cifrada antes de preparar el esquema y aplica el lote en una transacción. Conserva el archivo del propietario en almacenamiento local excluido de Git.
 
 El JSON contiene `lote`, `origen` y una lista `referencias`. Cada referencia contiene `codigo`, `nombre`, `categoria`, `unidad`, `precio_taller` y `precio_publico` en euros sin IVA. Admite `equivalente` para reutilizar un código existente, `modalidad` (`fijo`, `desde` o `presupuesto`) y `condiciones`. Un identificador de lote aplicado con el mismo archivo no modifica las tarifas al reimportarlo.
+
+## V0.16.0 · Compras e inventario
+
+Administración asigna los permisos **Gestionar compras y documentos** y **Registrar movimientos de materiales** desde **Gestión económica → Permisos**. Laboratorio puede consultar equipamiento y existencias propias. Los movimientos necesitan permiso y un motivo, y el saldo negativo requiere autorización expresa de Administración en esa operación.
+
+Las facturas recibidas reutilizan los gastos de Gestión económica. Para asociar una factura anterior, abre su ficha existente, selecciona el proveedor y guarda el vínculo. Registra base e impuestos en euros según los datos facilitados a gestoría. En los pedidos en otra moneda, la recepción a inventario pide el coste equivalente en euros.
+
+Los avisos de garantía, licencia y stock se consultan en el panel. El indicador mensual separa compras, inversión, valor de existencias y gastos. Los documentos se incluyen en el almacén económico y la copia cifrada de la instalación.

@@ -127,7 +127,7 @@ def acceso(db, usuario):
         return {*PERMISOS_ASIGNABLES,"banco","administrar"}
     if usuario["perfil"]!="recepcion":
         return set()
-    return {f[0] for f in db.execute("SELECT alcance FROM eco_permisos WHERE usuario_id=?",(usuario["id"],))}
+    return {f[0] for f in db.execute("SELECT alcance FROM eco_permisos WHERE usuario_id=?",(usuario["id"],))} & set(PERMISOS_ASIGNABLES)
 
 
 def auditar(db, accion, recurso, id_=None):
@@ -212,6 +212,7 @@ def adjuntos(base):
 
 def configurar(app, conexion):
     import catalogo
+    import compras
     bp=Blueprint("economia",__name__)
 
     @contextmanager
@@ -291,7 +292,8 @@ def configurar(app, conexion):
             anteriores=json.loads(fila["lineas"]) if fila else []
             if request.method=="GET":
                 return jsonify((dict(fila)|{"lineas":anteriores} if fila else {"lineas":[]})|
-                               {"bloqueada":bloqueada,"ajustar":"ajustar_tarifas" in g.economia})
+                               {"bloqueada":bloqueada,"ajustar":"ajustar_tarifas" in g.economia,
+                                "materiales":compras.material_para_valoracion(db,id_)})
             if bloqueada:
                 raise Conflicto("La orden ya forma parte de una liquidación confirmada.")
             datos=cuerpo()
@@ -304,6 +306,16 @@ def configurar(app, conexion):
             for linea,snapshot in zip(lineas,snapshots):
                 if snapshot:
                     linea["catalogo"]=snapshot
+            consumos={m["id"]:m for m in compras.material_para_valoracion(db,id_)}
+            usados=set()
+            for linea,entrada in zip(lineas,entradas):
+                movimiento=entrada.get("movimiento_id")
+                if movimiento is None:
+                    continue
+                if type(movimiento) is not int or movimiento not in consumos or movimiento in usados or "catalogo" in linea:
+                    raise ValueError("El consumo no corresponde a esta orden o aparece más de una vez.")
+                linea["material"]=consumos[movimiento]
+                usados.add(movimiento)
             nota=campo(datos.get("observaciones",""),2000,False)
             db.execute("""INSERT INTO eco_valoraciones VALUES (?,?,?,?,?,?) ON CONFLICT(orden_id) DO UPDATE SET
                lineas=excluded.lineas,observaciones=excluded.observaciones,base=excluded.base,iva=excluded.iva,total=excluded.total""",
@@ -473,6 +485,8 @@ def configurar(app, conexion):
         with closing(conexion()) as db:
             try:
                 db.execute("BEGIN IMMEDIATE")
+                if compras.factura_existente(db,proveedor,factura_):
+                    raise Conflicto("Ya existe una factura con ese proveedor y número.")
                 with guardar_documento(contenido) as archivo:
                     id_=db.execute("""INSERT INTO eco_gastos(proveedor,proveedor_clave,factura,factura_clave,fecha,concepto,
                        categoria,base,iva,total,pagado,gestoria,archivo) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
@@ -491,9 +505,15 @@ def configurar(app, conexion):
         if any(type(datos.get(k)) is not bool for k in ("pagado","gestoria")):
             raise ValueError("Indica ambos estados del gasto.")
         with escritura() as db:
+            if db.execute("SELECT 1 FROM cmp_pagos WHERE gasto_id=?",(id_,)).fetchone():
+                actual=db.execute("SELECT pagado FROM eco_gastos WHERE id=?",(id_,)).fetchone()
+                if bool(actual["pagado"])!=datos["pagado"]:
+                    raise Conflicto("Gestiona el pago en la ficha de factura recibida.")
             if not db.execute("UPDATE eco_gastos SET pagado=?,gestoria=? WHERE id=?",
                               (datos["pagado"],datos["gestoria"],id_)).rowcount:
                 return jsonify(error="Gasto no encontrado."),404
+            db.execute("""UPDATE cmp_facturas SET entrega_gestoria=CASE WHEN ? THEN coalesce(entrega_gestoria,?) ELSE NULL END
+                          WHERE gasto_id=?""",(datos["gestoria"],date.today().isoformat(),id_))
             auditar(db,"estado_gasto","gastos",id_)
         return jsonify(ok=True)
 
@@ -654,15 +674,15 @@ def configurar(app, conexion):
     def permisos():
         if request.method=="GET":
             with closing(conexion()) as db:
-                cuentas=[dict(f) for f in db.execute("SELECT id,nombre FROM seg_usuarios WHERE perfil='recepcion' AND activo=1")]
+                cuentas=[dict(f) for f in db.execute("SELECT id,nombre,perfil FROM seg_usuarios WHERE perfil IN ('recepcion','laboratorio') AND activo=1")]
                 for cuenta in cuentas:
                     cuenta["permisos"]=[f[0] for f in db.execute("SELECT alcance FROM eco_permisos WHERE usuario_id=?",(cuenta["id"],))]
-            return jsonify(cuentas=cuentas,alcances=PERMISOS_ASIGNABLES)
+            return jsonify(cuentas=cuentas,alcances=(*PERMISOS_ASIGNABLES,*compras.PERMISOS))
         datos=cuerpo()
         clave=datos.get("clave_admin")
         id_=datos.get("usuario")
         permisos_=datos.get("permisos")
-        if type(id_) is not int or not 0<id_<2**63 or not isinstance(permisos_,list) or any(p not in PERMISOS_ASIGNABLES for p in permisos_):
+        if type(id_) is not int or not 0<id_<2**63 or not isinstance(permisos_,list) or any(p not in (*PERMISOS_ASIGNABLES,*compras.PERMISOS) for p in permisos_):
             raise ValueError("Selecciona una cuenta y permisos válidos.")
         if "ajustar_tarifas" in permisos_ and "valoracion" not in permisos_:
             raise ValueError("El ajuste de tarifas requiere el permiso de valoración.")
@@ -671,8 +691,11 @@ def configurar(app, conexion):
             error=revalidar(db,{"clave_admin":clave})
             if error:
                 return error
-            if not db.execute("SELECT 1 FROM seg_usuarios WHERE id=? AND activo=1 AND perfil='recepcion'",(id_,)).fetchone():
-                raise ValueError("La concesión se aplica a una cuenta activa de Recepción.")
+            cuenta=db.execute("SELECT perfil FROM seg_usuarios WHERE id=? AND activo=1",(id_,)).fetchone()
+            if not cuenta or cuenta["perfil"] not in ("recepcion","laboratorio"):
+                raise ValueError("Selecciona una cuenta operativa activa.")
+            if cuenta["perfil"]=="laboratorio" and any(p!="inventario_movimientos" for p in permisos_):
+                raise ValueError("Laboratorio solo puede recibir permiso de movimiento de materiales.")
             db.execute("DELETE FROM eco_permisos WHERE usuario_id=?",(id_,))
             db.executemany("INSERT INTO eco_permisos VALUES (?,?)",[(id_,p) for p in set(permisos_)])
             auditar(db,"permisos_economicos","usuarios",id_)
