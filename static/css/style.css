@@ -363,6 +363,9 @@ select,input:is([type=date],[type=time],[type=datetime-local],[type=month],[type
   }
 }
 @media(min-width:700px) and (max-width:1100px) and (orientation:portrait){.menu-empresa{--hueco-empresa:12px}}
+@media(min-width:700px) and (max-width:1100px) and (orientation:portrait){
+  .cabecera .cabecera-derecha{flex-wrap:wrap;justify-content:flex-end;gap:6px}
+}
 @media(min-width:521px) and (max-width:720px){.menu-empresa{--hueco-empresa:11px}}
 @media(min-width:1101px) and (max-height:840px){
   #inicio-panel .gran-boton,.menu-empresa .gran-boton{height:clamp(145px,calc((100vh - 255px) / 3),192px)}
