@@ -346,6 +346,10 @@ def alta_cliente():
     }
     try:
         with conexion() as db:
+            if data.get("cita_id") is not None and not nif_normalizado:
+                db.execute("BEGIN IMMEDIATE")
+                if any(normalizar(f["nombre"])==normalizar(nombre) for f in db.execute("SELECT nombre FROM clientes")):
+                    return jsonify(error="Ya existe un cliente con ese nombre. Selecciónalo o indica un NIF distinto."),409
             cols = ", ".join(campos)
             vars_ = ", ".join("?" for _ in campos)
             cursor = db.execute(f"INSERT INTO clientes ({cols}) VALUES ({vars_})", tuple(campos.values()))
@@ -486,6 +490,12 @@ def detalle_objeto(objeto_id):
 @app.post("/api/ordenes")
 def alta_orden():
     data = request.get_json(silent=True) or {}
+    if not isinstance(data,dict):
+        return jsonify(error="Datos de recepción no válidos."),400
+    cita_id=data.get("cita_id")
+    if cita_id is not None and (type(cita_id) is not int or not 0<cita_id<2**63 or
+                                type(data.get("cita_revision")) is not int):
+        return jsonify(error="Vuelve a abrir la cita antes de recibirla."),400
     try:
         cliente_id = int(data.get("cliente_id"))
     except (ValueError, TypeError):
@@ -505,10 +515,19 @@ def alta_orden():
         except (ValueError, TypeError):
             return jsonify({"error": "Vehículo o módulo no válido."}), 400
     with conexion() as db:
+        db.execute("BEGIN IMMEDIATE")
+        if cita_id is not None:
+            cita=db.execute("SELECT * FROM citas WHERE id=?",(cita_id,)).fetchone()
+            if not cita:
+                return jsonify(error="Cita no encontrada."),404
+            if cita["orden_id"]:
+                previa=db.execute("SELECT * FROM ordenes WHERE id=?",(cita["orden_id"],)).fetchone()
+                return jsonify(orden_publica(previa))
+            if cita["revision"]!=data["cita_revision"] or cita["estado"] not in ESTADOS_CITA_ACTIVA:
+                return jsonify(error="La cita ha cambiado o ya no está activa. Vuelve a abrirla desde Agenda."),409
         cliente = db.execute("SELECT * FROM clientes WHERE id=?", (cliente_id,)).fetchone()
         if not cliente:
             return jsonify({"error": "Cliente no encontrado."}), 404
-        db.execute("BEGIN IMMEDIATE")
         if objeto_id:
             item = db.execute(
                 "SELECT * FROM objetos WHERE id=? AND cliente_id=? AND tipo=?",
@@ -521,11 +540,23 @@ def alta_orden():
         elif nuevo:
             campos = datos_objeto(nuevo)
             try:
-                objeto_id = insertar_objeto(db, cliente_id, tipo, campos)
+                item=equipo_recepcion(db,cliente_id,tipo,campos) if cita_id is not None else None
+                objeto_id = item["id"] if item else insertar_objeto(db, cliente_id, tipo, campos)
             except ValueError as e:
                 return jsonify({"error": str(e)}), 400
-            referencia = campos["identificador"] or campos["vin"] or campos["serie"]
+            fuente=item or campos
+            referencia = fuente["identificador"] or fuente["vin"] or fuente["serie"]
+        elif cita_id is not None and referencia:
+            try:
+                item=equipo_recepcion(db,cliente_id,tipo,{"identificador":referencia})
+            except ValueError as e:
+                return jsonify(error=str(e)),400
+            if item:
+                objeto_id=item["id"]
+                referencia=item["identificador"] or item["vin"] or item["serie"]
         orden = insertar_orden(db,cliente,tipo,referencia,descripcion,objeto_id)
+        if cita_id is not None:
+            vincular_recepcion(db,cita_id,orden)
     return jsonify(orden_publica(orden)), 201
 
 
@@ -542,6 +573,26 @@ def insertar_orden(db, cliente, tipo, referencia, descripcion, objeto_id):
     db.execute("INSERT INTO historial_ordenes(orden_id,fecha,accion,detalle) VALUES(?,?,?,?)",
                (cur.lastrowid,ahora.strftime("%d/%m/%Y %H:%M:%S"),"Creación","Orden recibida"))
     return db.execute("SELECT * FROM ordenes WHERE id=?",(cur.lastrowid,)).fetchone()
+
+
+def equipo_recepcion(db,cliente_id,tipo,campos):
+    criterio=("vin" if tipo=="vehiculo" else "serie")
+    identificacion=normalizar(campos.get(criterio))
+    referencia=normalizar(campos.get("identificador"))
+    equipos=db.execute("SELECT * FROM objetos WHERE cliente_id=? AND tipo=?",(cliente_id,tipo))
+    coincidencias=[o for o in equipos if (
+        identificacion==normalizar(o[criterio]) if identificacion else referencia and
+        any(referencia==normalizar(o[k]) for k in ("identificador","vin","serie"))
+    )]
+    if len(coincidencias)>1:
+        raise ValueError("Hay varios elementos con esa referencia. Selecciona el vehículo o módulo existente.")
+    return coincidencias[0] if coincidencias else None
+
+
+def vincular_recepcion(db,cita_id,orden):
+    db.execute("""UPDATE citas SET cliente_id=?,objeto_id=?,orden_id=?,estado='Recepcionada',
+                                  revision=revision+1 WHERE id=?""",
+               (orden["cliente_id"],orden["objeto_id"],orden["id"],cita_id))
 
 
 
@@ -829,16 +880,17 @@ def listar_citas():
     if not 0 <= (fin - inicio).days <= 41:
         return jsonify(error="Selecciona un intervalo de hasta 42 días."), 400
     with conexion() as db:
-        filas = db.execute("""SELECT * FROM citas WHERE fecha BETWEEN ? AND ?
+        filas = db.execute("""SELECT c.*, (SELECT numero FROM ordenes WHERE id=c.orden_id) AS orden_numero
+                              FROM citas c WHERE fecha BETWEEN ? AND ?
                               ORDER BY fecha, CAST(hora AS INTEGER),
                               CAST(substr(hora,instr(hora,':')+1) AS INTEGER), id""",
                            (inicio.isoformat(), fin.isoformat())).fetchall()
-    respuesta = jsonify([dict(x) for x in filas])
+    respuesta = jsonify([{k:x[k] for k in x.keys() if k!="orden_numero" or x[k]} for x in filas])
     respuesta.headers["Cache-Control"] = "no-store"
     return respuesta
 
 
-ESTADOS_CITA = {"Programada", "Confirmada", "Completada", "Cancelada"}
+ESTADOS_CITA = {"Programada", "Confirmada", "Completada", "Cancelada", "Recepcionada"}
 ESTADOS_CITA_ACTIVA = {"Programada", "Confirmada"}
 _CAMPOS_CITA = ("fecha", "hora", "nombre", "concepto", "vehiculo", "observaciones", "estado",
                 "cliente_id","objeto_id","orden_id")
@@ -891,15 +943,36 @@ def convertir_cita(cita_id):
             return jsonify(orden_publica(existente))
         if not isinstance(datos,dict) or type(datos.get("revision")) is not int or datos["revision"]!=cita["revision"]:
             return jsonify(error="Vuelve a abrir la cita actual antes de convertirla."),409
-        if cita["estado"]=="Cancelada" or not cita["cliente_id"] or not cita["objeto_id"]:
+        if cita["estado"] not in ESTADOS_CITA_ACTIVA or not cita["cliente_id"] or not cita["objeto_id"]:
             return jsonify(error="La cita debe estar activa y tener un cliente y un vehículo o módulo vinculados."),400
         cliente=db.execute("SELECT * FROM clientes WHERE id=?",(cita["cliente_id"],)).fetchone()
         objeto=db.execute("SELECT * FROM objetos WHERE id=? AND cliente_id=?",
                           (cita["objeto_id"],cliente["id"])).fetchone()
         orden=insertar_orden(db,cliente,objeto["tipo"],objeto["identificador"] or objeto["vin"] or objeto["serie"],
                              cita["concepto"],objeto["id"])
-        db.execute("UPDATE citas SET orden_id=?,revision=revision+1 WHERE id=?",(orden["id"],cita_id))
+        vincular_recepcion(db,cita_id,orden)
         return jsonify(orden_publica(orden)),201
+
+
+@app.get("/api/agenda/<int:cita_id>/recepcion")
+def datos_recepcion_cita(cita_id):
+    with conexion() as db:
+        fila=db.execute("SELECT * FROM citas WHERE id=?",(cita_id,)).fetchone()
+        if not fila:
+            return jsonify(error="Cita no encontrada."),404
+        if fila["orden_id"]:
+            return jsonify(cita=dict(fila),cliente=None)
+        if fila["estado"] not in ESTADOS_CITA_ACTIVA:
+            return jsonify(error="La cita ya no está activa."),409
+        cliente=None
+        if fila["cliente_id"]:
+            cliente=db.execute("SELECT * FROM clientes WHERE id=?",(fila["cliente_id"],)).fetchone()
+        else:
+            nombre=normalizar(fila["nombre"])
+            coincidencias=[c for c in db.execute("SELECT * FROM clientes") if nombre and normalizar(c["nombre"])==nombre]
+            if len(coincidencias)==1:
+                cliente=coincidencias[0]
+    return jsonify(cita=dict(fila),cliente=cliente_publico(cliente) if cliente else None)
 
 
 def validar_cita(datos):
@@ -942,6 +1015,8 @@ def guardar_cita(cita_id=None):
             if cita_id is not None and actual is None:
                 return jsonify(error="La cita ya no está disponible.", codigo="cita_cambiada"), 404
             propuesta=(dict(actual) if actual else {}) | datos
+            if propuesta.get("estado")=="Recepcionada" and (not actual or actual["estado"]!="Recepcionada"):
+                return jsonify(error="El estado Recepcionada se establece al confirmar la recepción."),400
             if actual and actual["orden_id"] and any(propuesta[k]!=actual[k] for k in _CAMPOS_CITA[-3:]):
                 return jsonify(error="Los vínculos de una cita con orden existente se conservan."),409
             valores = validar_cita(propuesta) + vinculos_cita(db,propuesta)

@@ -1,5 +1,7 @@
 "use strict";
 let tipoOrden = null;
+let citaRecepcion = null;
+let secuenciaRecepcion = 0;
 let clienteActual = null;
 let vistaConsulta = "";
 let filtroTipoCliente = "todos";
@@ -106,7 +108,8 @@ function mostrar(id) {
   }
   window.scrollTo({top: 0, behavior: "smooth"});
 }
-function abrir(tipo, clientePreseleccionado = null) {
+function abrir(tipo, clientePreseleccionado = null, cita = null) {
+  citaRecepcion = cita;
   tipoOrden = tipo;
   clienteActual = clientePreseleccionado;
   el("cliente-seleccionado").textContent = "Todavía no hay cliente seleccionado";
@@ -121,7 +124,7 @@ function abrir(tipo, clientePreseleccionado = null) {
   actualizarCamposObjeto();
   el("busqueda").value = "";
   el("referencia").value = "";
-  el("descripcion").value = "";
+  el("descripcion").value = cita?.concepto || "";
   el("resultados").replaceChildren();
   filtroTipoCliente = "todos";
   document.querySelectorAll(".filtro-cliente").forEach(b=>b.classList.toggle("activo",b.dataset.tipo==="todos"));
@@ -135,10 +138,21 @@ function abrir(tipo, clientePreseleccionado = null) {
   actualizarReferenciaRecepcion();
   mensaje("");
   mostrar("formulario");
+  if(cita && !clientePreseleccionado){
+    el("busqueda").value=cita.nombre;
+    buscarClientes();
+  }
 }
 el("btn-vehiculo").addEventListener("click", () => abrir("vehiculo"));
 el("btn-modulo").addEventListener("click", () => abrir("modulo"));
-el("cerrar").addEventListener("click", () => mostrar("inicio-panel"));
+el("cerrar").addEventListener("click", () => {
+  if(guardandoOrden)return;
+  const desdeAgenda=Boolean(citaRecepcion);
+  citaRecepcion=null;
+  ++revisionObjetos;
+  mostrar(desdeAgenda ? "agenda" : "inicio-panel");
+  if(desdeAgenda)cargarAgenda(true);
+});
 el("cerrar-consultas").addEventListener("click", () => mostrar("inicio-panel"));
 document.querySelectorAll(".volver").forEach(b => b.addEventListener("click", () => mostrar("inicio-panel")));
 el("btn-estado").addEventListener("click", async () => {mostrar("estado"); await actualizar();});
@@ -291,6 +305,16 @@ async function cargarObjetosRecepcion() {
     objetosEnRecepcion=objetos.filter(o=>o.tipo===tipoOrden);
     const selector=el("objeto-existente");
     objetosEnRecepcion.forEach(o=>selector.add(new Option(tituloObjeto(o),String(o.id))));
+    if(citaRecepcion && (!citaRecepcion.cliente_id || citaRecepcion.cliente_id===clienteId)){
+      const cita=citaRecepcion;
+      const pista=normalObjeto(cita.vehiculo);
+      const coincidencias=pista && !cita.objeto_id ? objetosEnRecepcion.filter(o=>
+        [o.identificador,o.vin,o.serie].some(valor=>normalObjeto(valor)===pista)) : [];
+      const encontrado=objetosEnRecepcion.find(o=>o.id===cita.objeto_id) ||
+        (coincidencias.length===1 ? coincidencias[0] : null);
+      if(encontrado && !objetoActual && !el("objeto-nuevo-check").checked)seleccionarObjeto(encontrado);
+      else if(!cita.objeto_id && !objetoActual && !el("referencia").value)el("referencia").value=cita.vehiculo.slice(0,70);
+    }
     pintarObjetos();
     actualizarReferenciaRecepcion();
   } catch(e){mensaje(e.message,true);}
@@ -378,6 +402,7 @@ el("guardar-cliente").addEventListener("click", async () => {
     const c = await solicitar("/api/clientes", {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
+        ...(citaRecepcion ? {cita_id:citaRecepcion.id} : {}),
         nombre: el("cliente-nombre").value, telefono: el("cliente-telefono").value,
         nif: el("cliente-nif").value, tipo: el("cliente-tipo").value,
         email: el("cliente-email").value, contacto: el("cliente-contacto").value,
@@ -400,12 +425,14 @@ el("crear-orden").addEventListener("click", async () => {
   boton.textContent="Guardando orden...";
   const clienteGuardado={...clienteActual};
   const tipoGuardado=tipoOrden;
+  const citaGuardada=citaRecepcion;
   try {
     const orden = await solicitar("/api/ordenes", {
       method: "POST", headers: {"Content-Type": "application/json"},
       body: JSON.stringify({
         cliente_id: clienteGuardado.id, tipo: tipoGuardado, referencia: el("referencia").value,
         descripcion: el("descripcion").value,
+        ...(citaGuardada ? {cita_id:citaGuardada.id,cita_revision:citaGuardada.revision} : {}),
         objeto_id: el("objeto-existente").value || null,
         objeto_nuevo: el("objeto-nuevo-check").checked
           ? Object.fromEntries(camposObjeto.map(k=>[k,el("obj-"+k).value])) : null
@@ -414,6 +441,9 @@ el("crear-orden").addEventListener("click", async () => {
     // Confirmación separada: no se mantiene visible el formulario editable.
     ultimoClienteConfirmado=clienteGuardado;
     ultimoTipoConfirmado=tipoGuardado;
+    citaRecepcion=null;
+    el("confirmacion-agenda")?.classList.toggle("oculto",!citaGuardada);
+    if(citaGuardada){citasCargadas=null;++consultaAgenda;}
     ++revisionObjetos; // Cancela cargas antiguas de selección.
     el("confirmacion-numero").textContent=orden.numero;
     el("confirmacion-firmar").dataset.ordenId=String(orden.id);
@@ -430,6 +460,10 @@ el("crear-orden").addEventListener("click", async () => {
     boton.disabled=false;
     boton.textContent="Guardar orden de prueba en SQLite";
   }
+});
+el("confirmacion-agenda")?.addEventListener("click",()=>{
+  mostrar("agenda");
+  cargarAgenda(true);
 });
 el("confirmacion-firmar").addEventListener("click",()=>abrirFirma(Number(el("confirmacion-firmar").dataset.ordenId)));
 el("confirmacion-inicio").addEventListener("click",()=>{
@@ -543,7 +577,7 @@ async function cargarConsulta() {
 
 
 function marcarOrigenOrden() {
-  for(const id of ["ficha-cliente","consultas","estado","orden-confirmada","laboratorio-panel"]){
+  for(const id of ["ficha-cliente","consultas","estado","orden-confirmada","laboratorio-panel","agenda"]){
     if(!el(id).classList.contains("oculto")) return id;
   }
   return "consultas";
@@ -623,6 +657,9 @@ el("orden-volver").addEventListener("click",async()=>{
     mostrar("orden-confirmada");
   } else if(origen==="laboratorio-panel"){
     mostrar("laboratorio-panel");
+  } else if(origen==="agenda"){
+    mostrar("agenda");
+    await cargarAgenda(true);
   } else {
     mostrar("consultas");
     await cargarConsulta();
@@ -1195,7 +1232,6 @@ function mostrarEditorCita(cita = null) {
     el("agenda-objeto-vinculado").replaceChildren(new Option("Sin vínculo",""));
     el("agenda-orden-vinculada").replaceChildren(new Option("Sin vínculo",""));
     el("agenda-abrir-orden").classList.toggle("oculto",!cita?.orden_id);
-    el("agenda-crear-orden").classList.toggle("oculto",!cita?.objeto_id || Boolean(cita.orden_id) || cita.estado==="Cancelada");
     for (const id of Object.values(camposVinculoCita)) el(id).disabled=Boolean(cita?.orden_id);
     datosInicialesCita = JSON.stringify(leerCita());
     cargarVinculosAgenda(cita);
@@ -1245,22 +1281,17 @@ el("agenda-abrir-orden")?.addEventListener("click",()=>{
     abrirOrden(id);
   }
 });
-el("agenda-crear-orden")?.addEventListener("click",async e=>{
-  const cita=citaEnEdicion;
-  if(!cita || guardandoCita) return;
-  if(citaConCambios()){el("agenda-mensaje").textContent="Guarda los cambios de la cita antes de crear la orden.";return;}
-  if(!await confirmarAccionCita("Crear orden desde la",cita))return;
-  const boton=e.currentTarget || el("agenda-crear-orden");
-  boton.disabled=true;
+async function recepcionarCita(id,tipo) {
+  if(!permitirAbandonarCita())return;
+  const turno=++secuenciaRecepcion;
   try {
-    const orden=await solicitar("/api/agenda/"+cita.id+"/orden",{method:"POST",
-      headers:{"Content-Type":"application/json"},body:JSON.stringify({revision:cita.revision})});
+    const {cita,cliente}=await solicitar("/api/agenda/"+id+"/recepcion",{cache:"no-store"});
+    if(turno!==secuenciaRecepcion || el("agenda").classList.contains("oculto"))return;
     mostrarEditorCita();
-    await cargarAgenda(true);
-    await abrirOrden(orden.id);
+    if(cita.orden_id)await abrirOrden(cita.orden_id);
+    else abrir(tipo,cliente,{...cita,cliente_id:cliente?.id || cita.cliente_id});
   } catch(error) {el("agenda-mensaje").textContent=error.message;}
-  finally {boton.disabled=false;}
-});
+}
 
 function pintarCalendario(fecha, inicio, fin, dias) {
   const calendario = el("agenda-calendario");
@@ -1299,7 +1330,7 @@ function tarjetaCita(c) {
     bloque.append(texto("p",c.concepto));
     if (c.observaciones) bloque.append(texto("p",c.observaciones));
   }
-  const editar = texto("button","Editar cita","boton-secundario");
+  const editar = texto("button","Editar cita","boton-secundario agenda-editar");
   editar.type = "button";
   editar.addEventListener("click", () => {
     if (!permitirAbandonarCita()) return;
@@ -1308,7 +1339,26 @@ function tarjetaCita(c) {
     el("agenda-editor-titulo").scrollIntoView({block:"start"});
     el("agenda-editor-titulo").focus({preventScroll:true});
   });
-  bloque.append(editar);
+  const acciones=texto("div","","acciones-orden");
+  if(c.orden_id){
+    const orden=texto("button","Abrir orden "+(c.orden_numero || "#"+c.orden_id),"boton-principal");
+    orden.type="button";
+    orden.addEventListener("click",()=>{
+      if(!permitirAbandonarCita())return;
+      mostrarEditorCita();
+      abrirOrden(c.orden_id);
+    });
+    acciones.append(orden);
+  } else if(["Programada","Confirmada"].includes(c.estado)){
+    for(const [tipo,nombre] of [["vehiculo","Recepción de vehículo"],["modulo","Recepción de servicio"]]){
+      const boton=texto("button",nombre,"boton-principal");
+      boton.type="button";
+      boton.addEventListener("click",()=>recepcionarCita(c.id,tipo));
+      acciones.append(boton);
+    }
+  }
+  acciones.append(editar);
+  bloque.append(acciones);
   return bloque;
 }
 

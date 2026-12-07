@@ -338,6 +338,7 @@ select,input:is([type=date],[type=time],[type=datetime-local],[type=month],[type
 .agenda-semaforo[data-estado=Programada]{background:#ff6262}
 .agenda-semaforo[data-estado=Confirmada]{background:#ffab55}
 .agenda-semaforo[data-estado=Completada]{background:#65da89}
+.agenda-semaforo[data-estado=Recepcionada]{background:#c9e8e3}
 .agenda-dia .agenda-cancelada{color:#e5efee;font-weight:800;letter-spacing:.05em}
 .panel-acceso{max-width:440px;margin-top:8vh}
 .panel-acceso .logo-real{width:100%;height:auto}

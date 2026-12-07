@@ -12,7 +12,7 @@
   <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
   <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/electrograu-v1-180.png') }}">
   <link rel="manifest" href="{{ url_for('static', filename='electrograu.webmanifest') }}?v=1">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=134">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=136">
 </head>
 <body data-inactividad="{{ plazo_sesion }}" data-perfil="{{ usuario.perfil }}">
   {% set recepcion = usuario.perfil in ('administrador','recepcion') %}
@@ -148,6 +148,7 @@
         <div class="confirmacion-acciones">
           <button type="button" id="confirmacion-inicio" class="boton-principal">Volver al inicio</button>
           <button type="button" id="confirmacion-otra" class="boton-secundario">+ Nueva recepción</button>
+          <button type="button" id="confirmacion-agenda" class="boton-secundario oculto">Volver a Agenda</button>
           <button type="button" id="confirmacion-firmar" class="boton-secundario">Presentar recepción para firma</button>
           <button type="button" id="confirmacion-ficha" class="boton-secundario">Ver ficha del cliente</button>
         </div>
@@ -521,14 +522,13 @@
             <label for="agenda-concepto">Descripción del trabajo previsto</label><input id="agenda-concepto" maxlength="180" required>
             <label for="agenda-observaciones">Observaciones</label><textarea id="agenda-observaciones" maxlength="2000" rows="3"></textarea>
             <label for="agenda-estado">Estado</label>
-            <select id="agenda-estado"><option>Programada</option><option>Confirmada</option><option>Completada</option><option>Cancelada</option></select>
+            <select id="agenda-estado"><option>Programada</option><option>Confirmada</option><option>Completada</option><option>Cancelada</option><option disabled>Recepcionada</option></select>
             <div class="acciones-orden">
               <button id="guardar-cita" class="boton-principal" type="submit">Añadir cita de prueba</button>
               <button id="agenda-salir-edicion" class="boton-secundario oculto" type="button">Salir de edición</button>
               <button id="agenda-cancelar-cita" class="boton-secundario oculto" type="button">Cancelar cita</button>
               <button id="agenda-eliminar-cita" class="boton-secundario oculto" type="button">Eliminar cita</button>
               <button id="agenda-abrir-orden" class="boton-secundario oculto" type="button">Abrir orden</button>
-              <button id="agenda-crear-orden" class="boton-secundario oculto" type="button">Crear orden desde cita</button>
             </div>
           </form>
           <p id="agenda-mensaje" role="status" aria-live="polite"></p>
@@ -564,7 +564,7 @@
     </section>
   </main>
 
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=134"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=135"></script>
   <script src="{{ url_for('static', filename='js/laboratorio.js') }}?v=7"></script>
 </body>
 </html>

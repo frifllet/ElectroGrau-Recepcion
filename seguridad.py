@@ -19,7 +19,8 @@ ORDENES = {"listar_ordenes", "detalle_orden", "actualizar_orden", "resguardo_dem
            "crear_intervencion", "buscar_experiencia", "subir_adjunto", "descargar_adjunto"}
 RECEPCION = {"listar_clientes", "buscar", "alta_cliente", "detalle_cliente", "modificar_cliente",
              "objetos_cliente", "crear_objeto_cliente", "detalle_objeto", "alta_orden", "firmar_recepcion_demo",
-             "registrar_entrega", "listar_citas", "guardar_cita", "eliminar_cita", "vinculos_agenda", "convertir_cita"}
+             "registrar_entrega", "listar_citas", "guardar_cita", "eliminar_cita", "vinculos_agenda",
+             "convertir_cita", "datos_recepcion_cita"}
 LABORATORIO = {"lab_listar", "lab_crear", "lab_editar", "adjuntos_lab.lab_configuracion",
                "adjuntos_lab.lab_adjuntos", "adjuntos_lab.lab_editar_adjunto", "adjuntos_lab.lab_eliminar",
                "adjuntos_lab.lab_descargar_adjunto", "adjuntos_lab.lab_importar_zip"}
@@ -75,7 +76,9 @@ def inicializar(db):
             fila = "OLD" if evento == "DELETE" else "NEW"
             operacion = f"'{accion}'"
             if evento == "UPDATE" and tabla == "citas":
+                db.execute("DROP TRIGGER IF EXISTS seg_auditar_citas_UPDATE")
                 operacion = """CASE WHEN OLD.estado!='Cancelada' AND NEW.estado='Cancelada' THEN 'cancelacion'
+                               WHEN OLD.estado!='Recepcionada' AND NEW.estado='Recepcionada' THEN 'recepcion'
                                WHEN OLD.estado='Cancelada' AND NEW.estado!='Cancelada' THEN 'reactivacion'
                                ELSE 'modificacion' END"""
             db.execute(f"""CREATE TRIGGER IF NOT EXISTS seg_auditar_{tabla}_{evento} AFTER {evento} ON {tabla}

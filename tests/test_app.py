@@ -183,6 +183,35 @@ def test_agenda_vincula_modulo_y_convierte_una_sola_vez(cliente_api):
     assert cliente_api.put(f"/api/agenda/{cita['id']}",json={"revision":1,"orden_id":None}).status_code==409
 
 
+def test_recepciones_agenda_confirman_una_vez_y_conservan_datos(cliente_api):
+    titular=cliente_api.post("/api/clientes",json={"nombre":"Taller ficticio"}).json
+    for paso,tipo in enumerate(("vehiculo","modulo"),1):
+        identificador="PRUEBA-"+tipo
+        objeto=cliente_api.post(f"/api/clientes/{titular['id']}/objetos",
+                                json={"tipo":tipo,"identificador":identificador}).json
+        cita=cliente_api.post("/api/agenda",json={"fecha":f"2027-07-{paso:02d}","hora":"09:00","nombre":titular["nombre"],
+             "concepto":"Motivo de prueba","cliente_id":titular["id"],"objeto_id":objeto["id"]}).json
+        ficha=f"/api/agenda/{cita['id']}/recepcion"
+        assert cliente_api.get(ficha).json["cliente"]["id"]==titular["id"]
+        assert cliente_api.get(ficha).json["cita"]==cita
+        assert len(cliente_api.get("/api/ordenes").json)==paso-1
+        datos={"cita_id":cita["id"],"cita_revision":0,"cliente_id":titular["id"],"tipo":tipo,
+               "objeto_nuevo":{"identificador":identificador},"descripcion":"Motivo de prueba ampliado"}
+        assert cliente_api.post("/api/ordenes",json=datos|{"cita_revision":1}).status_code==409
+        orden=cliente_api.post("/api/ordenes",json=datos)
+        assert orden.status_code==201
+        assert orden.json["objeto_id"]==objeto["id"]
+        assert orden.json["descripcion"]=="Motivo de prueba ampliado"
+        assert cliente_api.post("/api/ordenes",json=datos).json["id"]==orden.json["id"]
+        actual,=cliente_api.get("/api/agenda",query_string={"fecha":cita["fecha"]}).json
+        assert (actual["estado"],actual["orden_id"],actual["orden_numero"],actual["revision"])==(
+               "Recepcionada",orden.json["id"],orden.json["numero"],1)
+    assert len(cliente_api.get("/api/clientes").json)==1
+    assert len(cliente_api.get(f"/api/clientes/{titular['id']}/objetos").json)==2
+    assert len(cliente_api.get("/api/ordenes").json)==2
+    assert len(cliente_api.get("/api/seguridad/actividad?operacion=recepcion&recurso=citas").json)==2
+
+
 def test_rechazar_entradas_invalidas(cliente_api):
     assert cliente_api.post("/api/clientes", json={"nombre": ""}).status_code == 400
     assert cliente_api.post("/api/ordenes", json={"cliente_id": "abc"}).status_code == 400
