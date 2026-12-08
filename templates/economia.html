@@ -32,6 +32,7 @@
     <p><a class="boton-secundario" href="{{ url_for('inicio', orden=request.args.get('orden', type=int)) }}">← Volver a la orden de trabajo</a></p>
     {% endif %}
     <nav class="acciones-orden" aria-label="Apartados económicos">
+      {% if usuario.perfil == 'administrador' %}<a class="boton-secundario" href="{{ url_for('facturacion.portada') }}">Facturación de prueba</a>{% endif %}
       {% for id, nombre in [('informes','Panel y cierre'),('valoracion','Valoración y clientes'),('liquidaciones','Trabajos y gestoría'),('cobros','Cobros'),('gastos','Gastos'),('banco','Mandatos y propuestas SEPA'),('administrar','Permisos')] %}
       {% if id in g.economia %}<button type="button" class="boton-secundario" data-economia="{{ id }}" aria-pressed="false">{{ nombre }}</button>{% endif %}
       {% endfor %}

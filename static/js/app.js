@@ -641,6 +641,7 @@ window.addEventListener("beforeunload", e => {
 function mostrarDetalleOrden(datos) {
   const o=datos.orden;
   if(el("orden-valoracion"))el("orden-valoracion").href="/economia?orden="+o.id;
+  if(el("orden-factura-prueba"))el("orden-factura-prueba").href="/facturacion-pruebas?orden="+o.id;
   el("orden-tiempos").href="/ordenes/"+o.id+"/tiempos";
   if(el("orden-inventario"))el("orden-inventario").href="/compras-inventario?orden="+o.id;
   if(ordenActualId!==o.id){

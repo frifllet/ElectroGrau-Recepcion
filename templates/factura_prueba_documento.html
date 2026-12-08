@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ d.referencia }} · ElectroGrau</title>
+  <style>body{font:16px Arial;color:#172125;margin:24px auto;max-width:85ch;padding:12px}img{max-width:280px;width:100%}table{width:100%;border-collapse:collapse}th,td{padding:7px;border:1px solid #ccd2d0;text-align:left}caption{text-align:left}.aviso{background:#eaff9b;padding:12px;font-weight:bold}.tabla{overflow:auto}@media print{.noprint{display:none}}</style>
+  <script defer src="{{ url_for('static', filename='js/resguardo.js') }}"></script>
+</head>
+<body>
+  <img src="{{ url_for('static', filename='img/logo-electrograu.webp') }}" alt="ElectroGrau Gestión">
+  <p class="aviso">{{ d.aviso }}</p>
+  <h1>{{ d.referencia }}</h1>
+  <p>Fecha de prueba {{ d.fecha }} · Vencimiento {{ d.vence }} · {{ d.forma }}</p>
+  {% for nombre, parte in [('Emisor',d.emisor),('Cliente',d.cliente)] %}
+  <p><strong>{{ nombre }}</strong><br>{{ parte.nombre }} · {{ parte.nif }}<br>{{ parte.domicilio }}</p>
+  {% endfor %}
+  {% if d.referencias %}<p>Órdenes: {{ d.referencias|join(', ') }}</p>{% endif %}
+  {% if d.rectifica %}<p>Rectificación de prueba #{{ d.rectifica }} · {{ d.motivo }}</p>{% endif %}
+  <div class="tabla"><table><caption>Conceptos</caption>
+    <thead><tr>{% for col in ['Concepto','Cantidad','Unitario','Descuento %','IVA %','Base','IVA','Total'] %}<th scope="col">{{ col }}</th>{% endfor %}</tr></thead>
+    <tbody>{% for l in d.lineas %}<tr><th scope="row">{{ l.concepto }}</th><td>{{ l.cantidad }}</td><td>{{ l.precio }}</td><td>{{ l.descuento }}</td><td>{{ l.tasa }}</td><td>{{ euros(l.base) }}</td><td>{{ euros(l.iva) }}</td><td>{{ euros(l.total) }}</td></tr>{% endfor %}</tbody>
+  </table></div>
+  <p>Base {{ euros(d.base) }} € · IVA {{ euros(d.iva) }} € · <strong>Total {{ euros(d.total) }} €</strong></p>
+  <button class="noprint" id="imprimir-resguardo" type="button">Imprimir documento de prueba</button>
+  <a class="noprint" href="{{ url_for('facturacion.documento_pdf', id_=d.id) }}">Descargar PDF de prueba</a>
+</body>
+</html>

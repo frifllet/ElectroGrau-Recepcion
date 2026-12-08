@@ -26,9 +26,10 @@ import compras
 import direccion
 import copias_cifradas
 import economia
+import facturacion_pruebas
 
 app = Flask(__name__)
-app.config["VERSION"] = "V0.20.0"
+app.config["VERSION"] = "V0.21.0"
 app.json.ensure_ascii = False
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 app.config.setdefault("DATABASE", str(Path(__file__).resolve().parent / "instance" / "electrograu_demo.sqlite3"))
@@ -1355,6 +1356,7 @@ economia.configurar(app,conexion)
 catalogo.configurar(app,conexion)
 compras.configurar(app,conexion)
 direccion.configurar(app,conexion)
+facturacion_pruebas.configurar(app,conexion)
 
 
 @app.cli.command("seguridad-preparar")

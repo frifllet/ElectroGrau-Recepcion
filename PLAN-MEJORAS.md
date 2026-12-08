@@ -50,3 +50,11 @@ Partir de una copia verificada y probar migraciones repetidas sobre SQLite aisla
 - Las condiciones comerciales se editan desde la ficha del cliente con los permisos económicos existentes. La liquidación recupera las condiciones habituales y admite forma y plazo excepcionales en la propia operación.
 - Accesos de retorno desde valoración a la orden, navegación al inventario con la orden seleccionada y separación entre el coste interno de un consumo y su precio de venta. Registrar cobro desde el panel selecciona la liquidación correspondiente sin repetir la búsqueda.
 - Se conservan las pantallas especializadas para las operaciones que todavía requieren su flujo completo. Quedan pendientes el editor de valoración dentro de la propia ficha y la integración restante de trabajos y gestoría. Esta entrega no requiere migrar SQLite.
+
+## Fase 4 · V0.21.0 de pruebas
+
+- Facturación de prueba exclusiva para Administración. Crea y edita borradores manuales o recupera conceptos de órdenes valoradas del mismo cliente, agrupa órdenes, numera por serie y ejercicio, registra cobros simulados y permite rectificaciones por anulación total.
+- Las facturas emitidas en pruebas conservan una instantánea y sus PDF. El histórico por intervalo exporta CSV, XLSX y un ZIP con los PDF originales de prueba.
+- Los documentos se guardan en una SQLite de prueba independiente. El módulo no modifica liquidaciones, cobros ni facturas operativas. Los PDF y las series están marcados como prueba. El archivo de pruebas queda fuera del repositorio y no se incluye en el respaldo de producción.
+- Consultar `FACTURACION-REQUISITOS.md` para el estudio oficial. Quedan pendientes la integración y validación normativa, el correo, la rectificación parcial y los filtros adicionales de histórico. La AEAT y la gestoría no han validado esta implementación.
+- Pasaron 71 pruebas en un entorno aislado. La prueba adicional del histórico vacío se repitió junto con las pruebas específicas. En Edge se verificaron el alta de borradores y la apertura de la vista del documento marcado.

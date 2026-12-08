@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="csrf-token" content="{{ csrf }}">
+  <title>Facturación de prueba · ElectroGrau</title>
+  <link rel="icon" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=140">
+  <script defer src="{{ url_for('static', filename='js/sesion.js') }}?v=1"></script>
+  <script defer src="{{ url_for('static', filename='js/facturacion_pruebas.js') }}?v=1"></script>
+</head>
+<body data-inactividad="{{ plazo_sesion }}">
+<main class="contenedor">
+  <section class="panel">
+    <header class="fila-titulo"><h1>Facturación de prueba</h1>{% include "volver_empresa.html" %}</header>
+    <p class="aviso-funcion">{{ aviso }}. Los documentos y cobros de este apartado quedan en el entorno de pruebas.</p>
+    <p role="status" id="facturacion-aviso"></p>
+    <button class="boton-principal" id="prueba-nueva" type="button">Nuevo borrador</button>
+    <form id="prueba-borrador" hidden>
+      <div class="cuadricula">
+        {% for parte,nombre in [('emisor','Emisor de prueba'),('cliente','Cliente')] %}
+        <fieldset><legend>{{ nombre }}</legend>
+          {% for campo, etiqueta in [('nombre','Nombre'),('nif','NIF'),('domicilio','Domicilio fiscal')] %}
+          <label>{{ etiqueta }}<input name="{{ parte }}-{{ campo }}" maxlength="250"></label>
+          {% endfor %}
+        </fieldset>
+        {% endfor %}
+      </div>
+      <label>Órdenes valoradas, separadas por comas<input name="ordenes" inputmode="text" placeholder="Opcional"></label>
+      <button type="button" class="boton-secundario" id="prueba-recuperar">Recuperar conceptos y cliente</button>
+      <div class="cuadricula">
+        <label>Fecha<input name="fecha" type="date" required></label>
+        <label>Forma de pago<select name="forma">{% for forma in formas %}<option>{{ forma }}</option>{% endfor %}</select></label>
+        <label>Plazo de pago<input name="plazo" type="number" min="0" max="365" value="0" required></label>
+      </div>
+      <div id="prueba-lineas"></div>
+      <button type="button" class="boton-secundario" id="prueba-linea">Añadir concepto</button>
+      <button type="submit" class="boton-principal">Guardar borrador</button>
+      <button type="button" class="boton-secundario" id="prueba-cerrar">Cerrar</button>
+    </form>
+    <h2>Histórico de pruebas</h2>
+    <form id="prueba-filtros" class="acciones-orden">
+      <label>Desde<input name="desde" type="date"></label><label>Hasta<input name="hasta" type="date"></label>
+      <button class="boton-secundario" type="submit">Consultar</button>
+    </form>
+    <div id="prueba-documentos"></div>
+  </section>
+</main>
+</body>
+</html>
