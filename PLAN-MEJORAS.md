@@ -65,3 +65,10 @@ Partir de una copia verificada y probar migraciones repetidas sobre SQLite aisla
 - Domiciliaciones muestra facturas elegibles para la fecha elegida, descarta las que ya están en propuestas y sugiere el mandato cuando solo hay uno aplicable. La confirmación indica recibos e importe. Los datos bancarios se muestran enmascarados. Las propuestas no registran cobros y el circuito carece de generación bancaria operativa.
 - La asignación de los permisos individuales que existían se reúne en la ficha de Administración, con reautenticación y auditoría del servidor. Se conserva la API existente. Continúa pendiente convertir los permisos base de Recepción y Laboratorio en opciones individuales.
 - Los avisos configurables por licencia y el vínculo explícito de cada renovación con su factura quedan pendientes. La actualización reutiliza las tablas existentes y no migra SQLite.
+
+## Fase 7 · V0.23.0
+
+- Dirección conserva sus pantallas y periodos. La interfaz y las exportaciones omiten el margen cuando faltan costes, tiempos o valoraciones. El cuadro añade el valor actual de existencias y avisa cuando hay artículos sin coste.
+- Los anticipos de liquidaciones sin factura quedan fuera del pendiente por cliente hasta que exista factura. Los pagos anteriores a la emisión quedan fuera del cálculo de días de cobro.
+- Los escenarios mantienen sus entradas manuales y ofrecen recuperar los gastos fijos conocidos, el importe medio y el porcentaje variable cuando hay información suficiente. La facturación histórica y el tiempo registrado se muestran como referencias independientes.
+- Esta fase no altera el esquema ni sustituye los datos originales de costes y cobros.

@@ -163,6 +163,8 @@ def fuente(db):
           JOIN cmp_recepciones r ON r.linea_id=l.id WHERE f.gasto_id=g.id AND r.destino='Inventario') AS inventario
       FROM eco_gastos g LEFT JOIN dir_clasificaciones d ON d.gasto_id=g.id""")
     pagos=filas("SELECT fecha,importe FROM cmp_pagos")
+    existencias=filas("""SELECT m.coste,SUM(x.cantidad) AS cantidad FROM cmp_materiales m
+        JOIN cmp_movimientos x ON x.material_id=m.id GROUP BY m.id HAVING SUM(x.cantidad)>0""")
     equipos=filas("""SELECT e.*,p.nombre AS proveedor,
        (SELECT sum(g.base) FROM dir_mantenimiento m JOIN eco_gastos g ON g.id=m.gasto_id WHERE m.equipo_id=e.id) mantenimiento
        FROM cmp_equipos e LEFT JOIN cmp_proveedores p ON p.id=e.proveedor_id""")
@@ -213,10 +215,12 @@ def fuente(db):
                           all(m["importe"] is not None for m in o["materiales"]))
         o["margen"]=None if o["valor"] is None else o["valor"]-o["coste"]
         o["por_hora"]=entero(o["margen"]*3600,o["segundos"]) if o["margen"] is not None else None
+        o["margen_con_datos_completos"]=o["margen"] if o["completo"] else None
+        o["hora_con_datos_completos"]=o["por_hora"] if o["completo"] else None
         o["permanencia_dias"]=(date.fromisoformat(o["entrega"])-date.fromisoformat(o["fecha"])).days if o["entrega"] else None
     servicios={r["id"]:r for r in filas("""SELECT s.id,s.codigo,s.nombre,c.nombre AS categoria
                 FROM tarifa_servicios s JOIN tarifa_categorias c ON c.id=s.categoria_id""")}
-    return dict(facturas=facturas,cobros=cobros,gastos=gastos,pagos=pagos,equipos=equipos,licencias=licencias,
+    return dict(facturas=facturas,cobros=cobros,gastos=gastos,pagos=pagos,equipos=equipos,licencias=licencias,existencias=existencias,
                 clientes=clientes,ordenes=ordenes,servicios=servicios)
 
 
@@ -253,10 +257,12 @@ def resumir(fuente_,a,b):
     euros=sum(x["base"] for x in facturas)
     facturados=[o for o in d["ordenes"] if dentro(o["fecha_factura"],a,b)]
     directos=sum(o["coste"] for o in facturados)
+    provisional=any(not o["completo"] for o in facturados) or any(clasificar(x)=="Sin clasificar" for x in gastos)
     return dict(base=euros,total=sum(x["total"] for x in facturas),cobros=total_cobrado,
         pendiente=sum(s for _,s in saldos),vencido=sum(s for x,s in saldos if x["vence"] and x["vence"]<b),gastos=corrientes,
         directos=directos,inversion=dict(inversion),margen=euros-directos-corrientes,
-        provisional=any(not o["completo"] for o in facturados) or any(clasificar(x)=="Sin clasificar" for x in gastos),
+        margen_con_datos_completos=None if provisional else euros-directos-corrientes,
+        provisional=provisional,
         caja=total_cobrado-sum(p["importe"] for p in d["pagos"] if dentro(p["fecha"],a,b)),
         trabajos=len(trabajos),ticket=entero(euros,len(facturados)),
         nuevos=sum(dentro(c["creado"],a,b) for c in d["clientes"]),
@@ -295,11 +301,13 @@ def informe(db,q):
         fs_periodo=[f for f in fs if f["fecha_factura"]>=a]
         importe=sum(f["base"] for f in fs_periodo)
         dias=[((date.fromisoformat(p["fecha"])-date.fromisoformat(p["fecha_factura"])).days,p["importe"])
-              for p in ps if p["fecha_factura"] and a<=p["fecha"]]
+              for p in ps if p["fecha_factura"] and p["fecha"]>=max(a,p["fecha_factura"])]
+        facturas_cliente_ids={f["id"] for f in fs}
         visitas=sorted({o["cierre"] for o in ts})
         frecuencia=(date.fromisoformat(visitas[-1])-date.fromisoformat(visitas[0])).days if len(visitas)>1 else None
         clientes.append(c | dict(trabajos=len(ts),facturacion=importe,medio=entero(importe,facturas_cliente[id_]),
-            pendiente=max(0,sum(f["total"] for f in fs)-sum(p["importe"] for p in ps)),
+            pendiente=max(0,sum(f["total"] for f in fs)-sum(p["importe"] for p in ps
+                                                          if p["liquidacion_id"] in facturas_cliente_ids)),
             dias_cobro=entero(sum(dias_*importe for dias_,importe in dias),sum(importe for _,importe in dias)),
             frecuencia=entero(frecuencia,len(visitas)-1) if frecuencia is not None else None,
             ultimo=max((o["cierre"] for o in d["ordenes"] if o["cliente_id"]==id_ and o["cierre"] and o["cierre"]<=b),default=None),
@@ -352,9 +360,20 @@ def informe(db,q):
         mes=ultimo+timedelta(days=1)
     duracion=fin-inicio+timedelta(days=1)
     anterior=(inicio-duracion,inicio-timedelta(days=1))
+    stock=d["existencias"]
+    inventario_actual=dict(valor=sum(entero(x["cantidad"]*x["coste"],1000) for x in stock if x["coste"] is not None),
+                           articulos_sin_coste=sum(x["coste"] is None for x in stock))
+    periodos={g["fecha"][:7] for g in gastos if g["naturaleza"]=="Fijo" and g["operativo"]>0}
+    fijos=sum(g["operativo"] for g in gastos if g["naturaleza"]=="Fijo")
+    coste_variable=sum(g["operativo"] for g in gastos if g["naturaleza"]=="Variable")+resumen["directos"]
+    segundos=[o["segundos"] for o in finalizados if o["segundos"]]
+    sugerencias=dict(fijos=entero(fijos,len(periodos)),ticket=resumen["ticket"],
+                    variable_pct=entero(coste_variable*10000,resumen["base"]) if resumen["base"] and not resumen["provisional"] else None,
+                    tiempo_medio=entero(sum(segundos),len(segundos)),facturacion_historica=resumen["base"])
     return dict(desde=a,hasta=b,resumen=resumen,comparacion=resumir(d,*(x.isoformat() for x in anterior)),
                 comparacion_desde=anterior[0].isoformat(),comparacion_hasta=anterior[1].isoformat(),
-                trabajos=trabajos,clientes=clientes,servicios=list(servicios.values()),gastos=gastos,equipos=equipo,mensual=mensual)
+                trabajos=trabajos,clientes=clientes,servicios=list(servicios.values()),gastos=gastos,equipos=equipo,
+                mensual=mensual,inventario_actual=inventario_actual,sugerencias=sugerencias)
 
 
 def configurar(app,conexion):
@@ -437,10 +456,10 @@ def configurar(app,conexion):
         euros=eco.euros
         if hoja=="cuadro":
             filas=[["Indicador","Valor"]]+[[k,json.dumps(v,ensure_ascii=False) if isinstance(v,dict) else
-                   euros(v) if k in {"base","total","cobros","pendiente","vencido","gastos","directos","margen","caja","ticket","talleres_base","particulares_base","empresas_base"}
-                   else v] for k,v in i["resumen"].items()]
+                   euros(v) if k in {"base","total","cobros","pendiente","vencido","gastos","directos","margen_con_datos_completos","caja","ticket","talleres_base","particulares_base","empresas_base"}
+                   else v] for k,v in i["resumen"].items() if k!="margen"]
         elif hoja=="trabajos":
-            filas=[campos[hoja]]+[[o["numero"],o["cliente_id"],euros(o["valor"]),euros(o["coste"]),euros(o["margen"]),
+            filas=[campos[hoja]]+[[o["numero"],o["cliente_id"],euros(o["valor"]),euros(o["coste"]),euros(o["margen_con_datos_completos"]),
                                   o["segundos"],"Completo" if o["completo"] else "Provisional"] for o in i[hoja]]
         elif hoja=="clientes":
             filas=[campos[hoja]]+[[c["nombre"],c["tipo"],c["trabajos"],euros(c["facturacion"]),

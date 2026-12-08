@@ -93,6 +93,7 @@ def test_indicadores_margen_factura_parcial_e_inversion(cliente_api):
     assert (r["base"],r["total"],r["cobros"],r["pendiente"],r["vencido"])==(6763,8182,2000,6182,6182)
     assert (r["directos"],r["gastos"],r["margen"],r["caja"])==(1000,2000,3763,2000)
     assert r["inversion"]=={"EUR":20000} and r["provisional"]
+    assert r["margen_con_datos_completos"] is None
     assert d.json["comparacion"]["base"]==0 and d.json["trabajos"][0]["por_hora"] is None
     assert d.json["equipos"][0]["recuperacion"] is None
     for ext in ("pdf","csv","xlsx"):
@@ -157,4 +158,5 @@ def test_coste_historico_y_atribucion_por_servicio(cliente_api):
     s,=informe["servicios"]
     assert (s["id"],s["base"],s["coste_medio"],s["margen_hora"])==(catalogo["id"],8000,300,7700)
     assert informe["resumen"]["directos"]==300 and not informe["resumen"]["provisional"]
+    assert informe["trabajos"][0]["margen_con_datos_completos"]==7700
     assert informe["trabajos"][0]["materiales"][0]["coste"]==300

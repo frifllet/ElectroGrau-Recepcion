@@ -8,11 +8,11 @@ const hoyDir=new Intl.DateTimeFormat("sv-SE").format(new Date());
 let vistaDir="cuadro", informeDir, turnoDir=0, consultaDir="";
 const indicadores={
   base:"Facturación sin IVA",total:"Facturación con IVA",cobros:"Cobrado",pendiente:"Pendiente de cobro",vencido:"Vencido",
-  gastos:"Gastos corrientes",directos:"Costes directos facturados",inversion:"Inversión del periodo",margen:"Margen operativo estimado",
+  gastos:"Gastos corrientes",directos:"Costes directos facturados",inversion:"Inversión del periodo",margen_con_datos_completos:"Margen operativo estimado",
   caja:"Flujo de caja registrado",trabajos:"Trabajos realizados",ticket:"Importe medio por trabajo facturado",
   nuevos:"Clientes nuevos",talleres:"Talleres activos",trabajos_pendientes:"Trabajos pendientes",por_facturar:"Trabajos pendientes de facturar"
 };
-const importes=new Set(["base","total","cobros","pendiente","vencido","gastos","directos","margen","caja","ticket"]);
+const importes=new Set(["base","total","cobros","pendiente","vencido","gastos","directos","margen_con_datos_completos","caja","ticket"]);
 function elDir(tag,texto="",clase){
   const n=document.createElement(tag);n.textContent=texto;if(clase)n.className=clase;return n;
 }
@@ -70,17 +70,22 @@ function cuadroDir(d){
     const c=elDir("article","","dir-indicador");
     c.append(elDir("h3",t),elDir("strong",celdaIndicador(k,d.resumen[k])));
     if($d("dir-comparar").checked)c.append(elDir("p","Anterior: "+celdaIndicador(k,d.comparacion[k]),"secundario"));
-    if(k==="margen" && d.resumen.provisional)c.append(elDir("p","Provisional · hay costes o tiempos sin confirmar","dir-provisional"));
+    if(k==="margen_con_datos_completos" && d.resumen.provisional)c.append(elDir("p","Hay costes o tiempos sin confirmar","dir-provisional"));
     tarjetas.append(c);
   }
-  b.append(tarjetas,elDir("p","La facturación se mide por fecha de factura y los cobros por fecha de pago. Los saldos se calculan al cierre. La caja registrada descuenta únicamente pagos con fecha registrada. El margen operativo descuenta costes directos conocidos y gastos corrientes.","secundario"));
+  const existencias=elDir("article","","dir-indicador");
+  existencias.append(elDir("h3","Valor actual de existencias"),elDir("strong",dineroDir(d.inventario_actual.valor)));
+  if(d.inventario_actual.articulos_sin_coste)existencias.append(elDir("p",
+    d.inventario_actual.articulos_sin_coste+" artículos con existencias carecen de coste","dir-provisional"));
+  tarjetas.append(existencias);
+  b.append(tarjetas,elDir("p","La facturación se mide por fecha de factura y los cobros por fecha de pago. Los saldos se calculan al cierre. La caja registrada descuenta únicamente pagos con fecha registrada. El margen operativo utiliza costes directos revisados y gastos corrientes.","secundario"));
   return b;
 }
 function trabajosDir(d){
   return tablaDir(["Orden","Situación","Base","Coste directo","Tiempo efectivo","Espera","Margen","Margen/hora","Detalle"],
     d.trabajos.map(o=>{
       const b=elDir("div");
-      b.append(enlaceDir("Abrir orden","/?orden="+o.id),elDir("p",o.completo?"Costes revisados":"Resultado provisional",o.completo?"detalle":"dir-provisional"));
+      b.append(enlaceDir("Abrir orden","/?orden="+o.id),elDir("p",o.completo?"Costes revisados":"Faltan datos para calcular el margen",o.completo?"detalle":"dir-provisional"));
       if(o.permanencia_dias!==null)b.append(elDir("p","Permanencia: "+o.permanencia_dias+" días","detalle"));
       b.append(tablaDir(["Material","Cantidad","Coste histórico"],o.materiales.map(m=>[m.concepto,m.cantidad_miles/1000,dineroDir(m.importe)])));
       b.append(tablaDir(["Coste directo","Concepto","Importe"],o.costes.map(c=>[c.tipo,c.concepto,dineroDir(c.importe)])));
@@ -94,7 +99,7 @@ function trabajosDir(d){
         b.append(detallesDir("Añadir coste específico",formulario));
       }
       return [o.numero,o.estado,dineroDir(o.valor),dineroDir(o.coste),horasDir(o.segundos),horasDir(o.espera),
-        dineroDir(o.margen),dineroDir(o.por_hora),detallesDir("Ver trabajo",b)];
+        dineroDir(o.margen_con_datos_completos),dineroDir(o.hora_con_datos_completos),detallesDir("Ver trabajo",b)];
     }));
 }
 function selectorDir(label,opciones,render){
@@ -164,6 +169,18 @@ async function objetivosDir(){
     ["facturacion","Facturación objetivo (€)"],["ticket","Importe medio por trabajo (€)"],["dias","Días laborables"],["horas","Horas productivas"]];
   for(const [k,t] of campos){const c=campoDir(k,t);c.querySelector("input").inputMode="decimal";c.querySelector("input").required=true;g.append(c);}
   const calcular=elDir("button","Calcular simulación","boton-principal");f.append(g,calcular);
+  const historial=informeDir?.sugerencias;
+  if(historial){
+    const recuperar=elDir("button","Usar referencias del periodo","boton-secundario");
+    recuperar.type="button";
+    recuperar.addEventListener("click",()=>{
+      for(const k of ["fijos","ticket","variable_pct"]){
+        if(historial[k]!=null && (k!=="variable_pct" || historial[k]<10000))f.elements[k].value=(historial[k]/100).toFixed(2);
+      }
+    });
+    f.append(recuperar,elDir("p","Facturación observada "+dineroDir(historial.facturacion_historica)+
+      " · Tiempo medio registrado "+horasDir(historial.tiempo_medio),"secundario"));
+  }
   if(esAdmin){const guardar=elDir("button","Guardar escenario","boton-secundario");guardar.value="guardar";f.append(guardar);}
   function leer(){for(const [k] of campos)f.elements[k].value=datos[sel.querySelector("select").value]?.[k] ?? "";salida.replaceChildren();}
   sel.addEventListener("change",leer);leer();
