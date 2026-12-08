@@ -77,7 +77,9 @@ function elegirPrueba(datos=null) {
   formularioPrueba.reset();
   lineasPrueba.replaceChildren();
   if(datos){
-    for(const campo of ["fecha","forma","plazo","ordenes"])formularioPrueba.elements.namedItem(campo).value=datos[campo];
+    for(const campo of ["fecha","forma","plazo","ordenes","tipo_cliente"]){
+      if(datos[campo]!==undefined)formularioPrueba.elements.namedItem(campo).value=datos[campo];
+    }
     rellenarPrueba("cliente",datos.cliente);
     rellenarPrueba("emisor",datos.emisor);
     datos.lineas.forEach(agregarPrueba);
@@ -107,6 +109,10 @@ async function refrescarPrueba() {
     enlaces.append(enlace);
   }
   destino.append(enlaces);
+  const emitidas=datos.filter(d=>d.numero!==null);
+  const importes=["base","iva","total","cobrado","saldo"].map(k=>
+    k+" "+monedaPrueba.format(emitidas.reduce((suma,d)=>suma+d[k],0)/100));
+  destino.append(nodoPrueba("p",emitidas.length+" documentos emitidos en pruebas · "+importes.join(" · ")));
   if(!datos.length)destino.append(nodoPrueba("p","No hay documentos de prueba."));
   for(const d of datos){
     const bloque=nodoPrueba("article","","orden");
@@ -149,6 +155,7 @@ document.getElementById("prueba-recuperar").addEventListener("click",async()=>{
     const datos=await facturaApi("/ordenes","POST",{ordenes});
     if(ordenes.join()!==ordenesPrueba().join())return;
     rellenarPrueba("cliente",datos.cliente);
+    formularioPrueba.elements.tipo_cliente.value=datos.tipo_cliente;
     lineasPrueba.replaceChildren();
     datos.lineas.forEach(agregarPrueba);
     avisoPrueba.textContent="Recuperadas: "+datos.referencias.join(", ");
@@ -167,7 +174,7 @@ formularioPrueba.addEventListener("submit",async e=>{
     const d=editandoPrueba;
     await facturaApi(d ? "/"+d.id : "",d ? "PUT" : "POST",{
       emisor:parte("emisor"),cliente:parte("cliente"),ordenes:ordenesPrueba(),lineas,
-      revision:d?.revision,fecha:datos.fecha,forma:datos.forma,plazo:Number(datos.plazo)
+      tipo_cliente:datos.tipo_cliente,revision:d?.revision,fecha:datos.fecha,forma:datos.forma,plazo:Number(datos.plazo)
     });
     formularioPrueba.hidden=true;
     avisoPrueba.textContent="Borrador de prueba guardado.";

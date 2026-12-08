@@ -93,6 +93,8 @@ def test_economia_importes_agrupacion_y_exportaciones(cliente_api):
     filtros = {"cliente":titular["id"], "desde":hoy, "hasta":hoy}
     datos_informe = cliente_api.get(informe, query_string=filtros).json
     assert [f["id"] for f in datos_informe["emitidas"]]==[liq]
+    assert cliente_api.get(informe,query_string={**filtros,"estado_cobro":"pendiente"}).json["emitidas"]==[]
+    assert [f["id"] for f in cliente_api.get(informe,query_string={**filtros,"estado_cobro":"cobrado"}).json["emitidas"]]==[liq]
     for extension in ("pdf","csv","xlsx"):
         respuesta=cliente_api.get(informe+"."+extension,query_string={**filtros,"seccion":"emitidas"})
         assert respuesta.status_code==200

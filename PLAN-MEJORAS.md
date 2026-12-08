@@ -79,3 +79,10 @@ Partir de una copia verificada y probar migraciones repetidas sobre SQLite aisla
 - Administración puede restringir por cuenta las áreas base de Recepción y Laboratorio. Las restricciones se comprueban en servidor y en los accesos principales. Las autorizaciones por módulo conservan sus límites de perfil.
 - Las licencias nuevas proponen avisos a 30, 15 y 7 días. La migración conserva 60, 30, 15 y 7 días para licencias anteriores, incluidas las fichas Autel. La ficha admite vincular la factura existente de la licencia o renovación.
 - Migración aditiva de `seg_usuarios.nombre_visible` y `cmp_licencias.avisos`. Se conservan las columnas anteriores y los documentos. Las restricciones individuales reutilizan la tabla de permisos y solo se aplican cuando el administrador las asigna.
+
+## Integración de los flujos · V0.23.2
+
+- El editor de valoración es un componente común de la orden y de Gestión económica. El panel económico permite abrir una orden o liquidación concreta y exportar con filtros específicos de valoración, cobro, pago y gestoría.
+- Para quienes gestionan Compras, el alta principal de gastos lleva a la ficha compartida de factura recibida. Se conserva el alta de gastos sin proveedor fichado y el control independiente de pago y entrega a gestoría.
+- El histórico de facturación de prueba admite ejercicio, trimestre, mes, semana, día, intervalo, cliente, tipo, serie, número y estado. Los totales y las descargas respetan estos filtros. La emisión fiscal real y los archivos bancarios operativos continúan fuera del circuito.
+- Esta entrega no requiere migrar SQLite. El estado individual de las 18 mejoras figura en `INFORME-CONSOLIDACION.md`.

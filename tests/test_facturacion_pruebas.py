@@ -31,6 +31,9 @@ def test_facturacion_aislada_revision_emision_y_rectificacion(cliente_api, prepa
     datos={"cobrar":True,"revision":editado["revision"]}
     factura=c.post(ruta+"/emitir",json=datos).json
     assert factura["numero"]==1 and factura["cobrado"]==6050 and factura["saldo"]==0
+    filtros={"ejercicio":str(date.today().year),"cliente":"ficticio","estado":"cobrada","serie":"PRUEBA","numero":"00001"}
+    assert [d["id"] for d in c.get(RAIZ,query_string=filtros).json]==[factura["id"]]
+    assert c.get(RAIZ,query_string=filtros|{"estado":"pendiente"}).json==[]
     assert c.post(ruta+"/emitir",json=datos).json==factura
     assert c.put(ruta,json=doc|{"revision":factura["revision"]}).status_code==409
     pdf=c.get(ruta+".pdf")

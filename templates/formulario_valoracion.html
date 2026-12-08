@@ -1,0 +1,24 @@
+      <form id="eco-valor-form">
+        {% if valoracion_integrada %}<input type="hidden" id="valor-orden" name="orden">
+        {% else %}<label for="valor-orden">Orden de trabajo</label><select id="valor-orden" name="orden" required></select>{% endif %}
+        <button type="button" class="boton-secundario" id="eco-orden-cargar">Cargar valoración</button>
+        <div class="economia-catalogo">
+          <label for="valor-servicio">Añadir un servicio del catálogo</label>
+          <div class="selector-cliente">
+            <input id="valor-servicio" type="search" autocomplete="off" placeholder="Código, nombre, categoría o palabra clave"
+                   aria-controls="valor-coincidencias" aria-expanded="false">
+            <div class="selector-cliente-lista" id="valor-coincidencias" hidden></div>
+          </div>
+          <p id="valor-servicio-aviso" class="secundario" role="status"></p>
+        </div>
+        <div id="eco-lineas"></div>
+        <div class="acciones-orden">
+          <label for="valor-material">Material consumido en esta orden</label>
+          <select id="valor-material"><option value="">Seleccionar consumo</option></select>
+          <button type="button" class="boton-secundario" id="eco-material">Añadir consumo a valoración</button>
+          <a class="boton-secundario oculto" id="eco-inventario" href="{{ url_for('compras.portada') }}">Registrar consumo en inventario</a>
+        </div>
+        <button type="button" class="boton-secundario" id="eco-linea">Añadir concepto</button>
+        <label for="valor-notas">Observaciones económicas</label><textarea id="valor-notas" maxlength="2000"></textarea>
+        <button type="submit" class="boton-principal">Guardar valoración</button>
+      </form>

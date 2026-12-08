@@ -1,6 +1,8 @@
 """Circuito de facturación de prueba, separado de libros y pagos operativos."""
 
 import json
+import re
+from calendar import monthrange
 import sqlite3
 from contextlib import closing, contextmanager
 from datetime import date, timedelta
@@ -116,7 +118,7 @@ def configurar(app, conexion):
             raise ValueError("Selecciona entre una y cien órdenes distintas.")
         marcadores=",".join("?" for _ in ids)
         with closing(conexion()) as db:
-            filas=db.execute(f"""SELECT o.id,o.numero,o.cliente_id,c.nombre,c.nif,c.domicilio,v.lineas
+            filas=db.execute(f"""SELECT o.id,o.numero,o.cliente_id,c.nombre,c.nif,c.domicilio,c.tipo AS tipo_cliente,v.lineas
                 FROM ordenes o JOIN clientes c ON o.cliente_id=c.id JOIN eco_valoraciones v ON v.orden_id=o.id
                 WHERE o.id IN ({marcadores}) ORDER BY o.id""",ids).fetchall()
         if len(filas)!=len(ids) or len({f["cliente_id"] for f in filas})!=1:
@@ -127,7 +129,7 @@ def configurar(app, conexion):
             conceptos.extend({k:l[k] for k in ("tipo","concepto","cantidad","precio","descuento","tasa")}
                              for l in json.loads(fila["lineas"]))
         return dict(cliente={k:datos[k] for k in ("nombre","nif","domicilio")},lineas=conceptos,
-                    referencias=[f["numero"] for f in filas])
+                    referencias=[f["numero"] for f in filas],tipo_cliente=datos["tipo_cliente"])
 
     @bp.post("/api/facturacion-pruebas/ordenes")
     def origenes():
@@ -138,8 +140,27 @@ def configurar(app, conexion):
         return render_template("facturacion_pruebas.html",aviso=AVISO,formas=economia.FORMAS)
 
     def intervalo():
-        desde=request.args.get("desde") or None
-        hasta=request.args.get("hasta") or None
+        args=request.args
+        desde=hasta=None
+        if args.get("ejercicio"):
+            ano=int(args["ejercicio"])
+            trimestre=args.get("trimestre",type=int)
+            if trimestre and not 1<=trimestre<=4:
+                raise ValueError("Trimestre no válido.")
+            m=1 if not trimestre else 3*trimestre-2
+            ultimo=12 if not trimestre else m+2
+            desde,hasta=date(ano,m,1).isoformat(),date(ano,ultimo,monthrange(ano,ultimo)[1]).isoformat()
+        if args.get("mes"):
+            desde,hasta=economia.periodo_mes(args["mes"])
+        if args.get("semana"):
+            if not re.fullmatch(r"[0-9]{4}-W[0-9]{2}",args["semana"]):
+                raise ValueError("Semana no válida.")
+            ano,semana=map(int,args["semana"].split("-W"))
+            desde,hasta=(date.fromisocalendar(ano,semana,d).isoformat() for d in (1,7))
+        if args.get("dia"):
+            desde=hasta=args["dia"]
+        desde=args.get("desde") or desde
+        hasta=args.get("hasta") or hasta
         if desde:
             desde=economia.fecha_iso(desde)
         if hasta:
@@ -149,9 +170,25 @@ def configurar(app, conexion):
         return desde,desde,hasta,hasta
 
     def listado(db,emitidas=False):
-        return db.execute("""SELECT * FROM documentos
+        filas=db.execute("""SELECT * FROM documentos
                            WHERE (? IS NULL OR fecha>=?) AND (? IS NULL OR fecha<=?)
                            AND (?=0 OR numero IS NOT NULL) ORDER BY id DESC""",(*intervalo(),emitidas))
+        args=request.args
+        cliente=(args.get("cliente") or "").strip().casefold()
+        serie=args.get("serie")
+        numero=args.get("numero")
+        tipo=args.get("tipo_cliente")
+        estado=args.get("estado")
+        for fila in filas:
+            d=presentar(dict(fila))
+            if (cliente and cliente not in d["cliente"]["nombre"].casefold()
+                or serie and serie!=d["serie"] or numero and numero.lstrip("0")!=str(d["numero"])
+                or tipo and tipo!=d.get("tipo_cliente")):
+                continue
+            estado_real=("borrador" if d["numero"] is None else "rectificativa" if d["rectifica"] else
+                         "cobrada" if d["saldo"]==0 else "pendiente")
+            if not estado or estado==estado_real:
+                yield fila
 
     @bp.get("/api/facturacion-pruebas")
     def listar():
@@ -193,6 +230,9 @@ def configurar(app, conexion):
         ordenes=datos.get("ordenes",[])
         origen=recuperar_ordenes(ordenes) if ordenes else None
         receptor=identificacion(origen["cliente"] if origen else datos.get("cliente"))
+        tipo_cliente=origen["tipo_cliente"] if origen else datos.get("tipo_cliente") or "particular"
+        if tipo_cliente not in ("particular","taller","empresa"):
+            raise ValueError("Tipo de cliente no válido.")
         modo=economia.forma(datos.get("forma"))
         plazo=datos.get("plazo",0)
         if type(plazo) is not int or not 0<=plazo<=365:
@@ -202,7 +242,8 @@ def configurar(app, conexion):
             raise ValueError("Introduce conceptos con un total positivo.")
         contenido=dict(emisor=emisor,cliente=receptor,forma=modo,plazo=plazo,lineas=lineas,
                        vence=(date.fromisoformat(fecha)+timedelta(days=plazo)).isoformat(),
-                       ordenes=ordenes,referencias=origen["referencias"] if origen else [],**totales)
+                       ordenes=ordenes,referencias=origen["referencias"] if origen else [],
+                       tipo_cliente=tipo_cliente,**totales)
         with almacen(base(),True) as db:
             if id_ is None:
                 id_=db.execute("""INSERT INTO documentos(serie,ejercicio,fecha,contenido,autor)

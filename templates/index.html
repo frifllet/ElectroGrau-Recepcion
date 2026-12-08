@@ -325,7 +325,7 @@
         <button type="button" class="tab-trabajo" data-tab="diario">Seguimiento</button>
         <button type="button" class="tab-trabajo" data-tab="archivos">Archivos</button>
         <button type="button" class="tab-trabajo{% if not recepcion %} oculto{% endif %}" data-tab="cierre">Cierre</button>
-          {% if permisos_economicos and 'valoracion' in permisos_economicos %}<a id="orden-valoracion" class="boton-secundario" href="{{ url_for('economia.portada') }}">Valoración económica</a>{% endif %}
+          {% if 'valoracion' in permisos_economicos %}<button type="button" class="tab-trabajo" data-tab="valoracion">Valoración económica</button>{% endif %}
           {% if usuario.perfil == 'administrador' %}<a id="orden-factura-prueba" class="boton-secundario" href="{{ url_for('facturacion.portada') }}">Facturación de prueba</a>{% endif %}
           <a id="orden-tiempos" class="boton-secundario">Tiempo de trabajo</a>
           {% if permisos_compras %}<a id="orden-inventario" class="boton-secundario" href="{{ url_for('compras.portada') }}">Materiales de la orden</a>{% endif %}
@@ -422,6 +422,13 @@
         <p id="archivo-mensaje" class="mensaje" role="status"></p>
         <div id="archivos-lista" class="intervenciones-lista"></div>
       </div>
+      {% if 'valoracion' in permisos_economicos %}
+      <div id="tab-valoracion" class="panel-tab-trabajo oculto panel-economia">
+        <h3>Valoración económica</h3>
+        <p id="eco-aviso" class="mensaje" role="status"></p>
+        {% with valoracion_integrada=true %}{% include "formulario_valoracion.html" %}{% endwith %}
+      </div>
+      {% endif %}
       <div id="tab-cierre" class="panel-tab-trabajo oculto">
         <h3>Entrega del vehículo o módulo</h3>
         <p class="secundario">Primero marca el trabajo como Finalizado en la pestaña Recepción. Entrega y facturación son cosas distintas; el control económico completo llegará más adelante.</p>
@@ -594,7 +601,8 @@
   </main>
 
   <script src="{{ url_for('static', filename='js/clientes.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=142"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=143"></script>
+  {% if 'valoracion' in permisos_economicos %}<script type="module" src="{{ url_for('static', filename='js/economia.js') }}?v=12"></script>{% endif %}
   <script src="{{ url_for('static', filename='js/laboratorio.js') }}?v=7"></script>
 </body>
 </html>

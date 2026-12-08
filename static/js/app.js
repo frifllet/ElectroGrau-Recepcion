@@ -640,7 +640,6 @@ window.addEventListener("beforeunload", e => {
 });
 function mostrarDetalleOrden(datos) {
   const o=datos.orden;
-  if(el("orden-valoracion"))el("orden-valoracion").href="/economia?orden="+o.id;
   if(el("orden-factura-prueba"))el("orden-factura-prueba").href="/facturacion-pruebas?orden="+o.id;
   el("orden-tiempos").href="/ordenes/"+o.id+"/tiempos";
   if(el("orden-inventario"))el("orden-inventario").href="/compras-inventario?orden="+o.id;
@@ -767,10 +766,11 @@ el("orden-editor").addEventListener("submit",async(ev)=>{
 
 /* V0.12 · Flujo de aceptación y diario técnico: datos y firmas SOLO de prueba. */
 function cambiarTabOrden(tab){
-  for(const id of ["entrada","diario","archivos","cierre"]){
-    el("tab-"+id).classList.toggle("oculto",id!==tab);
+  for(const id of ["entrada","diario","archivos","cierre","valoracion"]){
+    el("tab-"+id)?.classList.toggle("oculto",id!==tab);
   }
   document.querySelectorAll(".tab-trabajo").forEach(b=>b.classList.toggle("activo",b.dataset.tab===tab));
+  if(tab==="valoracion" && ordenActualId)document.dispatchEvent(new CustomEvent("valoracion-orden",{detail:ordenActualId}));
 }
 document.querySelectorAll(".tab-trabajo").forEach(b=>b.addEventListener("click",()=>cambiarTabOrden(b.dataset.tab)));
 el("orden-firmar").addEventListener("click",()=>abrirFirma(ordenActualId));

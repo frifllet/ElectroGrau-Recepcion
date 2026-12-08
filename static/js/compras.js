@@ -475,6 +475,7 @@ api("opciones").then(async d=>{
   cambiarArea(ordenVinculada ? "materiales" : facturas ? "facturas" : "panel");
   const factura=Number(parametros.get("factura"));
   if(facturas && Number.isSafeInteger(factura) && factura>0)await abrir("facturas",factura);
+  if(facturas && parametros.get("nuevo")==="1")await abrir("facturas");
   if(ordenVinculada){
     const movimientos=await api("ordenes/"+ordenVinculada+"/consumos");
     $c("cmp-filtros").before(seccion("Consumos de la orden #"+ordenVinculada,tabla(["Material","Movimiento","Cantidad","Motivo"],

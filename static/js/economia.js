@@ -117,6 +117,20 @@ async function cargarInforme(){
     if (!filas.length) ul.append(textoEco("li","Sin registros."));
     for (const fila of filas) {
       const li=textoEco("li",detalle(fila));
+      if(clave==="pendientes"){
+        const enlace=textoEco("a","Abrir orden","boton-secundario");
+        enlace.href="/?orden="+fila.id;
+        li.append(" ",enlace);
+      }
+      if(clave==="preparadas"){
+        const trabajos=botonesEco.find(b=>b.dataset.economia==="liquidaciones");
+        if(trabajos){
+          const boton=textoEco("button","Abrir liquidación","boton-secundario");
+          boton.type="button";
+          boton.addEventListener("click",()=>{liquidacionPendiente=fila.id;trabajos.click();});
+          li.append(" ",boton);
+        }
+      }
       const cobros=botonesEco.find(b=>b.dataset.economia==="cobros");
       if (clave==="pendientes_cobro" && cobros) {
         const boton=textoEco("button","Registrar cobro","boton-secundario");
@@ -319,6 +333,7 @@ async function cargarTrabajos(){
   if(!pendientesEco.length)e.append(textoEco("p","No hay trabajos pendientes con estos filtros."));
   limpiarPrevia();
 }
+let liquidacionPendiente=null;
 async function cargarLiquidaciones(){
   facturasEco=await eco("liquidaciones");
   const lista=$e("eco-lista-liquidaciones");lista.replaceChildren();
@@ -332,6 +347,11 @@ async function cargarLiquidaciones(){
     fila.append(acciones);lista.append(fila);
   }
   opciones("factura-liquidacion",facturasEco.filter(f=>!f.archivo).map(f=>[f.id,"#"+f.id+" · "+f.nombre]));
+  if(liquidacionPendiente){
+    $e("factura-liquidacion").value=liquidacionPendiente;
+    liquidacionPendiente=null;
+    $e("factura-liquidacion").focus();
+  }
   mostrarFacturaActual();
 }
 enviar("eco-filtro-trabajos",cargarTrabajos);
@@ -527,4 +547,25 @@ async function iniciarEconomia(){
   if(orden && valorar){$e("valor-orden").value=orden;valorar.click();}
   else (apartado || botonesEco[0])?.click();
 }
-iniciarEconomia().catch(e=>avisoEco(e.message,true));
+if($e("tab-valoracion")){
+  const form=$e("eco-valor-form");
+  let cargaIntegrada=0;
+  document.addEventListener("valoracion-orden",async ({detail})=>{
+    const turno=++cargaIntegrada;
+    const campo=$e("valor-orden");
+    if(campo.value===String(detail) && ordenValorada===campo.value)return;
+    form.hidden=true;
+    form.querySelector("output")?.remove();
+    campo.value=String(detail);
+    avisoEco("Cargando valoración…");
+    try {
+      opcionesEco ||= await eco("opciones");
+      if(turno!==cargaIntegrada)return;
+      avisoEco("");
+      await cargarValoracion();
+      if(turno===cargaIntegrada)form.hidden=false;
+    }catch(error){if(turno===cargaIntegrada)avisoEco(error.message,true);}
+  });
+}else{
+  iniciarEconomia().catch(e=>avisoEco(e.message,true));
+}

@@ -576,6 +576,16 @@ def configurar(app, conexion):
         preparadas=[l for l in liquidadas if (not l["factura"] or l["fecha_factura"]>fin) and inicio<=l["preparada"]<=fin]
         emitidas=[l for l in liquidadas if l["factura"] and inicio<=l["fecha_factura"]<=fin]
         pendientes_cobro=[l for l in liquidadas if l["factura"] and l["saldo"]>0 and l["fecha_factura"]<=fin]
+        estado_cobro=q.get("estado_cobro")
+        if estado_cobro:
+            estados={"cobrado":lambda f:f["saldo"]==0,
+                     "pendiente":lambda f:f["saldo"]>0 and f["cobrado"]==0,
+                     "parcial":lambda f:f["saldo"]>0 and f["cobrado"]>0}
+            criterio=estados.get(estado_cobro)
+            if criterio is None:
+                raise ValueError("Estado de cobro no válido.")
+            emitidas=list(filter(criterio,emitidas))
+            pendientes_cobro=list(filter(criterio,pendientes_cobro))
         cobros_mes=[dict(f) for f in db.execute("""SELECT p.fecha,p.importe,p.forma,l.factura,l.cliente_id,c.nombre FROM eco_cobros p
                    JOIN eco_liquidaciones l ON l.id=p.liquidacion_id JOIN clientes c ON c.id=l.cliente_id
                    WHERE p.fecha BETWEEN ? AND ? AND (? IS NULL OR ?='' OR c.tipo=?)
@@ -583,6 +593,11 @@ def configurar(app, conexion):
                    (inicio,fin,tipo,tipo,tipo,cliente,cliente))]
         gastos_mes=[dict(f) for f in db.execute("""SELECT id,fecha,proveedor,factura,concepto,categoria,base,iva,total,pagado,gestoria
                                       FROM eco_gastos WHERE fecha BETWEEN ? AND ? ORDER BY fecha,id""",(inicio,fin))]
+        for campo in ("pagado","gestoria"):
+            if q.get(campo) not in (None,"","0","1"):
+                raise ValueError("Estado de gasto no válido.")
+            if q.get(campo) in ("0","1"):
+                gastos_mes=[f for f in gastos_mes if f[campo]==int(q[campo])]
         totales=lambda filas:{k:sum(f[k] or 0 for f in filas) for k in ("base","iva","total")}
         return dict(desde=inicio,hasta=fin,pendientes=pendientes,preparadas=preparadas,
                     emitidas=emitidas,pendientes_cobro=pendientes_cobro,cobros=cobros_mes,gastos=gastos_mes,
