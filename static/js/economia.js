@@ -489,9 +489,11 @@ async function iniciarEconomia(){
   opciones("valor-orden",opcionesEco.ordenes.map(o=>[o.id,o.numero+" · "+nombreCliente(o.cliente_id)]));
   for(const id of ["informe-mes","liquidacion-periodo"])if($e(id))$e(id).value=hoyEco.slice(0,7);
   for(const id of ["factura-fecha","cobro-fecha","gasto-fecha","mandato-firma","remesa-fecha"])if($e(id))$e(id).value=hoyEco;
-  const orden=new URLSearchParams(location.search).get("orden");
+  const parametros=new URLSearchParams(location.search);
+  const orden=parametros.get("orden");
+  const apartado=botonesEco.find(b=>b.dataset.economia===parametros.get("apartado"));
   const valorar=botonesEco.find(b=>b.dataset.economia==="valoracion");
   if(orden && valorar){$e("valor-orden").value=orden;valorar.click();}
-  else botonesEco[0]?.click();
+  else (apartado || botonesEco[0])?.click();
 }
 iniciarEconomia().catch(e=>avisoEco(e.message,true));

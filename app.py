@@ -28,7 +28,7 @@ import copias_cifradas
 import economia
 
 app = Flask(__name__)
-app.config["VERSION"] = "V0.18.0"
+app.config["VERSION"] = "V0.19.0"
 app.json.ensure_ascii = False
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 app.config.setdefault("DATABASE", str(Path(__file__).resolve().parent / "instance" / "electrograu_demo.sqlite3"))

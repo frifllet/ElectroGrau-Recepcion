@@ -273,14 +273,30 @@ def configurar(app, conexion):
                 filtros.append(f"{columna}=?")
                 valores.append(valor)
         fecha = request.args.get("fecha","")
-        if fecha:
-            from datetime import date
+        if fecha or request.args.get("desde") or request.args.get("hasta"):
+            from datetime import date, datetime, time, timedelta, timezone
             try:
-                fecha = date.fromisoformat(fecha).isoformat()
-            except ValueError:
+                if fecha:
+                    filtros.append("substr(a.fecha_utc,1,10)=?")
+                    valores.append(date.fromisoformat(fecha).isoformat())
+                desde = request.args.get("desde")
+                hasta = request.args.get("hasta")
+                if desde and hasta and date.fromisoformat(desde) > date.fromisoformat(hasta):
+                    return jsonify(error="La fecha inicial debe preceder a la final."),400
+                for valor, operador, dias in ((desde,">=",0),(hasta,"<",1)):
+                    if valor:
+                        dia = date.fromisoformat(valor) + timedelta(days=dias)
+                        utc = datetime.combine(dia,time.min).astimezone(timezone.utc)
+                        filtros.append(f"a.fecha_utc{operador}?")
+                        valores.append(utc.strftime("%Y-%m-%dT%H:%M:%SZ"))
+            except (ValueError, OverflowError, OSError):
                 return jsonify(error="Fecha no válida."),400
-            filtros.append("substr(a.fecha_utc,1,10)=?")
-            valores.append(fecha)
+        elemento = request.args.get("elemento","")
+        if elemento:
+            if not elemento.isascii() or not elemento.isdecimal() or len(elemento)>18:
+                return jsonify(error="El identificador del elemento no es válido."),400
+            filtros.append("a.recurso_id=?")
+            valores.append(int(elemento))
         donde = " WHERE " + " AND ".join(filtros) if filtros else ""
         with closing(conexion()) as db:
             filas = db.execute("""SELECT a.id,a.fecha_utc,u.nombre AS usuario,a.operacion,a.recurso,a.recurso_id

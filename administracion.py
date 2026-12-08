@@ -10,6 +10,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 from threading import Lock
+from tempfile import TemporaryDirectory
 
 from flask import Blueprint, current_app, g, jsonify, render_template, request
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -116,7 +117,12 @@ def configurar(app, conexion, destino_copias, raiz_lab, ruta_clave):
             filas = db.execute("""SELECT u.id,u.nombre,u.perfil,u.activo,
                 (SELECT MAX(a.fecha_utc) FROM seg_auditoria a WHERE a.usuario_id=u.id AND a.operacion='inicio_sesion') AS ultimo_acceso
                 FROM seg_usuarios u ORDER BY u.nombre""")
-            return jsonify(list(map(dict,filas)))
+            cuentas = list(map(dict,filas))
+            if request.args.get("permisos") == "1":
+                for cuenta in cuentas:
+                    cuenta["permisos"] = [f[0] for f in db.execute(
+                        "SELECT alcance FROM eco_permisos WHERE usuario_id=? ORDER BY alcance", (cuenta["id"],))]
+            return jsonify(cuentas)
 
     @admin.post("/api/admin/usuarios")
     @admin.post("/api/admin/usuarios/<int:usuario_id>")
@@ -215,7 +221,8 @@ def configurar(app, conexion, destino_copias, raiz_lab, ruta_clave):
 
     @admin.post("/api/admin/copias")
     @admin.post("/api/admin/copias/<nombre>/verificar")
-    def operar_copia(nombre=None):
+    @admin.post("/api/admin/copias/<nombre>/restaurar-prueba", defaults={"restaurar": True})
+    def operar_copia(nombre=None, restaurar=False):
         datos=request.get_json(silent=True)
         if not isinstance(datos,dict):
             return jsonify(error="Confirma la operación con tu contraseña."),400
@@ -225,7 +232,7 @@ def configurar(app, conexion, destino_copias, raiz_lab, ruta_clave):
             if error:
                 return error
         destino=destino_copias().resolve()
-        operacion="verificar" if nombre else "crear"
+        operacion="restaurar_prueba" if restaurar else "verificar" if nombre else "crear"
         if nombre:
             if not copias.NOMBRE_COPIA.fullmatch(nombre):
                 return jsonify(error="Copia no encontrada."),404
@@ -235,14 +242,19 @@ def configurar(app, conexion, destino_copias, raiz_lab, ruta_clave):
         if not _copia_en_curso.acquire(blocking=False):
             return jsonify(error="Hay otra operación de copia en curso."),409
         try:
-            if nombre:
+            if restaurar:
+                # El ensayo nunca deja una base descifrada persistente ni sustituye datos activos.
+                with TemporaryDirectory(dir=base().parent.parent,prefix=".ensayo-") as temporal:
+                    copias.restaurar(ruta,Path(temporal)/"datos",
+                                     obtener_clave(destino) if ruta.is_file() else None,Path(temporal))
+            elif nombre:
                 copias.verificar(ruta,obtener_clave(destino) if ruta.is_file() else None,base().parent)
             else:
                 ruta=copias.copiar(base(),raiz_lab(),destino,obtener_clave(destino))
             registrar_copia(base(),ruta.name,operacion,"correcta")
             with closing(conexion()) as db, db:
                 _registrar(db,operacion+"_copia","copias")
-            return jsonify(archivo=ruta.name,verificada=True)
+            return jsonify(archivo=ruta.name,verificada=True,restauracion_aislada=restaurar)
         except (ValueError,OSError,sqlite3.Error) as exc:
             current_app.logger.warning("La operación de copia falló (%s)",type(exc).__name__)
             registrar_copia(base(),nombre,operacion,"error")
@@ -264,8 +276,23 @@ def configurar(app, conexion, destino_copias, raiz_lab, ruta_clave):
             clave_configurada=True
         except (ValueError,OSError):
             clave_configurada=False
+        volumen = shutil.disk_usage(comprobable)
+        almacenes = []
+        for titulo,ruta in (("Base de datos",base()),("Adjuntos técnicos",raiz_lab()),
+                            ("Fotografías y documentos",base().parent/"adjuntos_demo"),
+                            ("Documentación económica",base().parent/"economia_archivos"),("Copias de seguridad",destino)):
+            ruta = Path(ruta).resolve()
+            ficheros = [ruta] if ruta.is_file() else ruta.rglob("*")
+            tamano = 0
+            for fichero in ficheros:
+                try:
+                    if not fichero.is_symlink() and fichero.is_file():
+                        tamano += fichero.stat().st_size
+                except FileNotFoundError:
+                    continue
+            almacenes.append(dict(titulo=titulo,ruta=str(ruta),bytes=tamano))
         return jsonify(version=app.config["VERSION"],sqlite="Correcto" if sqlite_ok else "Requiere revisión",
-                       https=request.is_secure,espacio=shutil.disk_usage(comprobable).free,
+                       https=request.is_secure,espacio=volumen.free,volumen=volumen.total,almacenes=almacenes,
                        ultima=dict(ultima) if ultima else None,errores=errores,
                        clave_configurada=clave_configurada,almacen_lab=str(raiz_lab()),destino=str(destino),
                        tarea=_estado_tarea(),sincronizacion="No comprobada")

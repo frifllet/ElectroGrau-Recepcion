@@ -93,6 +93,10 @@ def test_copia_cifrada_panel_restaura_y_rechaza_manipulacion(cliente_api, prepar
     assert b"SQLite format 3" not in contenido and b"manifest.json" not in contenido
     verificar=f"/api/admin/copias/{archivo.name}/verificar"
     assert cliente_api.post(verificar,json={"clave_admin":CLAVE_PRUEBA}).status_code==200
+    restaurar=f"/api/admin/copias/{archivo.name}/restaurar-prueba"
+    ensayo=cliente_api.post(restaurar,json={"clave_admin":CLAVE_PRUEBA})
+    assert ensayo.status_code==200 and ensayo.json["restauracion_aislada"]
+    assert cliente_api.get("/api/ordenes").json[0]["id"]==orden["id"]
     listado=cliente_api.get("/api/admin/copias").json
     assert listado["archivos"][0]["bytes"]==len(contenido) and listado["sincronizacion"]=="No comprobada"
     recuperada=copias.restaurar(archivo,tmp_path / "r",clave,tmp_path)

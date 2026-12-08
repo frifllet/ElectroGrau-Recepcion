@@ -34,3 +34,11 @@ Partir de una copia verificada y probar migraciones repetidas sobre SQLite aisla
 - La migración añade `ordenes.subestado`, vacío en registros anteriores, y `historial_ordenes.usuario`, nulo para eventos anteriores. Los nombres de usuario se obtienen de la sesión en los cambios nuevos. Los resguardos firmados se conservan en su instantánea original.
 - Preparación y verificación con copias y bases aisladas. La activación en taller requiere autorización para migrar su SQLite operativa. Queda pendiente la comprobación en Safari en iPad e iPhone físicos.
 - Resultado: 69 pruebas de regresión superadas y verificación específica de la migración desde el esquema anterior y del anticipo aplicado a una factura agrupada. En Edge de Windows se comprobó la creación y edición de citas, las cuadrículas, los filtros y la consulta y edición del seguimiento. Las interacciones táctiles y el ancho se comprobaron por emulación a 1024 × 768, 768 × 1024 y 390 × 844.
+
+## Fase 2 · V0.19.0
+
+- Usuarios en consulta inicial, operaciones independientes, permisos asignados visibles y acceso directo a su editor autorizado. El nombre mostrado corresponde todavía al identificador de cuenta. Un nombre visible independiente queda pendiente.
+- Registro con intervalos en la zona horaria del servidor, accesos rápidos, filtro por elemento y protección de solo lectura.
+- Copias con ensayo de restauración aislada desde el panel, confirmación de contraseña, inventario de tamaños y espacio disponible. El ensayo elimina el temporal descifrado al concluir. La recuperación de producción se hace por procedimiento supervisado y con ruta independiente.
+- La tarea de Windows se prepara con `scripts/copia_diaria.py --registrar --hora 03:00` y las rutas locales. `--reprogramar --hora HH:MM` permite cambiar el horario como la misma cuenta. `--segunda-copia` habilita una copia adicional local en el mismo volumen, verificada antes de su traslado. La confirmación de sincronización remota y la custodia externa de la clave siguen pendientes. Windows denegó el registro de la tarea en la sesión automatizada. Se requiere una consola con los permisos adecuados.
+- Esta entrega no requiere modificar el esquema.

@@ -7,7 +7,7 @@
   <title>Administración y seguridad · ElectroGrau</title>
   <link rel="icon" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=139">
-  <script defer src="{{ url_for('static', filename='js/administracion.js') }}?v=1"></script>
+  <script defer src="{{ url_for('static', filename='js/administracion.js') }}?v=2"></script>
 </head>
 <body data-inactividad="{{ plazo_sesion }}">
   <main class="contenedor">
@@ -25,19 +25,31 @@
       <section id="admin-usuarios" class="oculto">
         <h2>Usuarios</h2>
         <ul id="admin-lista-usuarios"></ul>
-        <form id="admin-usuario-form">
+        <div class="acciones-orden" aria-label="Operaciones de usuarios">
+          {% for accion, texto in [('alta','Nuevo usuario'),('perfil','Editar usuario'),('clave','Cambiar contraseña'),('desactivar','Desactivar usuario'),('activar','Activar usuario'),('revocar','Revocar sesiones')] %}
+          <button type="button" class="boton-secundario" data-accion-usuario="{{ accion }}" aria-controls="admin-usuario-form">{{ texto }}</button>
+          {% endfor %}
+          <a class="boton-secundario" href="{{ url_for('economia.portada', apartado='administrar') }}">Gestionar permisos</a>
+        </div>
+        <details id="permisos-usuarios"><summary>Permisos de los perfiles</summary>
+          <p>Administrador: acceso completo. Recepción: clientes, agenda y trabajos. Laboratorio: trabajos y expedientes técnicos.</p>
+          <p>Los permisos adicionales se configuran actualmente en los módulos correspondientes.</p>
+        </details>
+        <form id="admin-usuario-form" hidden>
+          <h3 id="admin-usuario-titulo"></h3>
+          <div id="admin-elegir-cuenta">
           <label for="admin-usuario">Cuenta</label>
           <select id="admin-usuario" name="usuario"></select>
-          <div id="admin-alta"><label for="admin-nombre">Nombre de usuario</label><input id="admin-nombre" name="nombre" maxlength="64" autocomplete="off"></div>
-          <div id="admin-operacion-usuario"><label for="admin-accion">Operación</label>
-            <select id="admin-accion" name="accion"><option value="perfil">Cambiar perfil</option><option value="clave">Restablecer contraseña</option><option value="activar">Activar cuenta</option><option value="desactivar">Desactivar cuenta</option><option value="revocar">Revocar sesiones</option></select>
           </div>
+          <input type="hidden" name="accion">
+          <div id="admin-alta"><label for="admin-nombre">Nombre de usuario</label><input id="admin-nombre" name="nombre" maxlength="64" autocomplete="off"></div>
           <div id="admin-elegir-perfil"><label for="admin-perfil">Perfil</label>
             <select id="admin-perfil" name="perfil"><option value="recepcion">Recepción</option><option value="laboratorio">Laboratorio</option><option value="administrador">Administrador</option></select>
           </div>
           <div id="admin-nueva-clave"><label for="admin-clave">Nueva contraseña</label><input id="admin-clave" name="clave" type="password" minlength="12" maxlength="256" autocomplete="new-password"></div>
           <label for="admin-clave-usuario">Tu contraseña de administrador</label><input id="admin-clave-usuario" name="clave_admin" type="password" maxlength="256" autocomplete="current-password" required>
           <button type="submit" class="boton-principal">Aplicar</button>
+          <button type="button" class="boton-secundario" id="admin-cancelar-usuario">Cancelar</button>
         </form>
       </section>
       <section id="admin-copias" class="oculto">
@@ -49,6 +61,15 @@
           <label for="admin-clave-copia">Tu contraseña de administrador</label><input id="admin-clave-copia" name="clave_admin" type="password" maxlength="256" autocomplete="current-password" required>
           <button type="submit" class="boton-principal">Ejecutar</button>
         </form>
+        <details>
+          <summary>Restaurar copia de seguridad</summary>
+          <p>Ensaya la restauración de SQLite y sus archivos en una ubicación temporal independiente.</p>
+          <form id="admin-restaurar-form">
+            <label for="admin-restaurar-copia">Copia</label><select name="copia" id="admin-restaurar-copia" required></select>
+            <label for="admin-restaurar-clave">Tu contraseña de administrador</label><input id="admin-restaurar-clave" name="clave_admin" type="password" maxlength="256" autocomplete="current-password" required>
+            <button type="submit" class="boton-principal">Probar restauración</button>
+          </form>
+        </details>
         <h3>Historial de operaciones</h3>
         <ul id="admin-historial-copias" class="admin-lista"></ul>
       </section>
@@ -57,11 +78,19 @@
         <form id="admin-filtros">
           <div class="cuadricula">
             <div><label for="admin-filtro-usuario">Usuario</label><input id="admin-filtro-usuario" name="usuario" maxlength="80"></div>
-            <div><label for="admin-filtro-fecha">Fecha UTC</label><input id="admin-filtro-fecha" name="fecha" type="date"></div>
+            <div><label for="admin-filtro-desde">Desde (hora del taller)</label><input id="admin-filtro-desde" name="desde" type="date"></div>
+            <div><label for="admin-filtro-hasta">Hasta (hora del taller)</label><input id="admin-filtro-hasta" name="hasta" type="date"></div>
             <div><label for="admin-filtro-operacion">Operación</label><input id="admin-filtro-operacion" name="operacion" placeholder="Ej.: modificacion" maxlength="80"></div>
-            <div><label for="admin-filtro-recurso">Recurso</label><input id="admin-filtro-recurso" name="recurso" placeholder="Ej.: citas" maxlength="80"></div>
+            <div><label for="admin-filtro-recurso">Apartado del programa</label><input id="admin-filtro-recurso" name="recurso" placeholder="Ej.: citas" maxlength="80"></div>
+            <div><label for="admin-filtro-elemento">Identificador del elemento</label><input id="admin-filtro-elemento" name="elemento" inputmode="numeric" pattern="[0-9]{1,18}"></div>
+          </div>
+          <div class="acciones-orden" aria-label="Periodos frecuentes">
+            {% for id, nombre in [('hoy','Hoy'),('semana','Esta semana'),('mes','Este mes'),('anterior','Mes anterior'),('personalizado','Periodo personalizado')] %}
+            <button type="button" class="boton-secundario" data-periodo-actividad="{{ id }}">{{ nombre }}</button>
+            {% endfor %}
           </div>
           <button type="submit" class="boton-principal">Filtrar</button>
+          <button type="reset" class="boton-secundario">Limpiar filtros</button>
         </form>
         <ul id="admin-eventos" class="admin-lista"></ul>
       </section>
@@ -77,6 +106,8 @@
       </section>
       <section id="admin-almacenamiento" class="oculto">
         <h2>Almacenamiento</h2>
+        <label for="admin-capacidad">Espacio ocupado en el volumen de copias</label>
+        <progress id="admin-capacidad" max="1" value="0"></progress>
         <div id="admin-rutas"></div>
       </section>
       <section id="admin-estado" class="oculto">

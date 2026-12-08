@@ -2,8 +2,10 @@
 
 const elemento = id => document.getElementById(id);
 const fecha = valor => valor ? new Date(valor).toLocaleString("es-ES",{hour12:false}) : "Sin registro";
-const bytes = valor => (valor / 1024**2).toLocaleString("es-ES",{maximumFractionDigits:2})+" MiB";
+const bytes = valor => valor >= 1024**3 ? (valor / 1024**3).toLocaleString("es-ES",{maximumFractionDigits:2})+" GiB" :
+  (valor / 1024**2).toLocaleString("es-ES",{maximumFractionDigits:2})+" MiB";
 const navegacion = [...document.querySelectorAll("[data-apartado]")];
+const formularioUsuario = elemento("admin-usuario-form");
 let cuentas = [];
 let apartado = "";
 let turno = 0;
@@ -64,12 +66,14 @@ function estadoTarea(tarea) {
 }
 
 function ajustarUsuario() {
-  const formulario=elemento("admin-usuario-form");
-  const nueva=!formulario.usuario.value;
+  const formulario=formularioUsuario;
   const accion=formulario.accion.value;
+  const nueva=accion==="alta";
+  elemento("admin-elegir-cuenta").hidden=nueva;
+  formulario.usuario.disabled=nueva;
+  formulario.usuario.required=!nueva;
   elemento("admin-alta").hidden=!nueva;
   formulario.nombre.required=nueva;
-  elemento("admin-operacion-usuario").hidden=nueva;
   elemento("admin-elegir-perfil").hidden=!nueva && accion!=="perfil";
   elemento("admin-nueva-clave").hidden=!nueva && accion!=="clave";
   formulario.clave.required=nueva || accion==="clave";
@@ -78,10 +82,11 @@ function ajustarUsuario() {
 function pintarUsuarios(datos) {
   cuentas=datos;
   pintar("admin-lista-usuarios",cuentas.map(c =>
-    c.nombre+" · "+c.perfil+" · "+(c.activo ? "Activa" : "Desactivada")+" · Último acceso: "+fecha(c.ultimo_acceso)),"li");
+    c.nombre+" · "+c.perfil+" · "+(c.activo ? "Activa" : "Desactivada")+" · Último acceso: "+fecha(c.ultimo_acceso)+
+    (c.perfil==="administrador" ? " · Acceso completo" : " · Permisos adicionales: "+(c.permisos?.join(", ") || "Ninguno"))),"li");
   const selector=elemento("admin-usuario");
   const anterior=selector.value;
-  selector.replaceChildren(new Option("Crear cuenta",""), ...cuentas.map(c=>new Option(c.nombre,String(c.id))));
+  selector.replaceChildren(new Option("Selecciona una cuenta",""), ...cuentas.map(c=>new Option(c.nombre,String(c.id))));
   selector.value=cuentas.some(c=>String(c.id)===anterior) ? anterior : "";
   ajustarUsuario();
 }
@@ -91,7 +96,7 @@ async function cargar() {
   try {
     switch (actual) {
       case "usuarios": {
-        const datos=await pedir("/api/admin/usuarios");
+        const datos=await pedir("/api/admin/usuarios?permisos=1");
         if (consulta===turno) pintarUsuarios(datos);
         break;
       }
@@ -106,9 +111,11 @@ async function cargar() {
       case "copias": {
         const datos=await pedir("/api/admin/copias");
         if (consulta!==turno) break;
-        const correcta=datos.actividad.find(a=>a.resultado==="correcta" && a.operacion!=="verificar" &&
+        const correcta=datos.actividad.find(a=>a.resultado==="correcta" && ["crear","diaria"].includes(a.operacion) &&
                                                datos.archivos.some(f=>f.id===a.archivo));
+        const verificada=datos.actividad.find(a=>a.resultado==="correcta" && datos.archivos.some(f=>f.id===a.archivo));
         pintar("admin-resumen-copias",["Destino: "+datos.destino,
+          "Última copia verificada: "+fecha(verificada?.fecha_utc),
           "Última copia correcta: "+fecha(correcta?.fecha_utc), "Tarea diaria: "+estadoTarea(datos.tarea),
           "Próxima ejecución: "+fecha(datos.tarea.proxima),"Sincronización con Dropbox: "+datos.sincronizacion],"p");
         pintar("admin-lista-copias",datos.archivos.map(c=>c.id+" · "+fecha(c.fecha)+" · "+bytes(c.bytes)+
@@ -117,6 +124,8 @@ async function cargar() {
           (a.archivo ? " · "+a.archivo : "")),"li");
         elemento("admin-copia").replaceChildren(new Option("Crear copia cifrada",""),
           ...datos.archivos.map(c=>new Option("Verificar "+c.id,c.id)));
+        elemento("admin-restaurar-copia").replaceChildren(new Option("Selecciona una copia",""),
+          ...datos.archivos.map(c=>new Option(c.id,c.id)));
         break;
       }
       case "seguridad": {
@@ -127,8 +136,12 @@ async function cargar() {
       default: {
         const datos=await pedir("/api/admin/estado");
         if (consulta!==turno) break;
-        pintar("admin-rutas",["Adjuntos técnicos: "+datos.almacen_lab,"Copias: "+datos.destino,
-          "Espacio disponible en destino: "+bytes(datos.espacio),"Sincronización con Dropbox: "+datos.sincronizacion],"p");
+        elemento("admin-capacidad").value=datos.volumen ? (datos.volumen-datos.espacio)/datos.volumen : 0;
+        pintar("admin-rutas",[
+          bytes(datos.espacio)+" disponibles de "+bytes(datos.volumen),
+          ...(datos.espacio<5*1024**3 ? ["Aviso: quedan menos de 5 GiB en el volumen de copias."] : []),
+          ...datos.almacenes.map(a=>a.titulo+" · "+bytes(a.bytes)+" · "+a.ruta),
+          "Sincronización con Dropbox: "+datos.sincronizacion],"p");
         pintar("admin-diagnostico",["Versión: "+datos.version,"SQLite: "+datos.sqlite,
           "HTTPS: "+(datos.https ? "Detectado" : "No detectado en esta conexión"),
           "Espacio disponible: "+bytes(datos.espacio),"Última copia verificada: "+fecha(datos.ultima?.fecha_utc),
@@ -143,6 +156,7 @@ async function cargar() {
 }
 
 for (const boton of navegacion) boton.addEventListener("click",()=>{
+  cerrarEditorUsuario();
   apartado=boton.dataset.apartado;
   for (const opcion of navegacion) {
     const actual=opcion===boton;
@@ -155,6 +169,21 @@ for (const boton of navegacion) boton.addEventListener("click",()=>{
   aviso("");
   cargar();
 });
+
+function cerrarEditorUsuario() {
+  formularioUsuario.reset();
+  formularioUsuario.hidden=true;
+}
+
+for (const boton of document.querySelectorAll("[data-accion-usuario]")) boton.addEventListener("click",()=>{
+  formularioUsuario.reset();
+  formularioUsuario.accion.value=boton.dataset.accionUsuario;
+  elemento("admin-usuario-titulo").textContent=boton.textContent;
+  ajustarUsuario();
+  formularioUsuario.hidden=false;
+  (formularioUsuario.usuario.disabled ? formularioUsuario.nombre : formularioUsuario.usuario).focus();
+});
+elemento("admin-cancelar-usuario").addEventListener("click",cerrarEditorUsuario);
 
 function gestionarFormulario(id, guardar) {
   elemento(id).addEventListener("submit",async e=>{
@@ -182,18 +211,36 @@ elemento("admin-usuario").addEventListener("change",e=>{
   if (elegida) elemento("admin-perfil").value=elegida.perfil;
   ajustarUsuario();
 });
-elemento("admin-accion").addEventListener("change",ajustarUsuario);
-gestionarFormulario("admin-usuario-form",datos=>{
+gestionarFormulario("admin-usuario-form",async datos=>{
   const {usuario,accion,...campos}=datos;
   const estado=accion==="activar" || accion==="desactivar";
-  return pedir("/api/admin/usuarios"+(usuario ? "/"+usuario : ""),"POST",
+  await pedir("/api/admin/usuarios"+(usuario ? "/"+usuario : ""),"POST",
     {...campos,accion:estado ? "cuenta" : accion,activo:accion==="activar"});
+  cerrarEditorUsuario();
 });
 gestionarFormulario("admin-copia-form",({copia,clave_admin})=>pedir(
   "/api/admin/copias"+(copia ? "/"+encodeURIComponent(copia)+"/verificar" : ""),"POST",{clave_admin}));
+gestionarFormulario("admin-restaurar-form",({copia,clave_admin})=>pedir(
+  "/api/admin/copias/"+encodeURIComponent(copia)+"/restaurar-prueba","POST",{clave_admin}));
 gestionarFormulario("admin-seguridad-form",async ({plazo,clave_admin})=>{
   const datos=await pedir("/api/admin/seguridad","PUT",{inactividad:Number(plazo)*60,clave_admin});
   document.body.dataset.inactividad=datos.inactividad;
 });
 elemento("admin-filtros").addEventListener("submit",e=>{e.preventDefault();cargar();});
+elemento("admin-filtros").addEventListener("reset",()=>setTimeout(cargar,0));
+for (const boton of document.querySelectorAll("[data-periodo-actividad]")) boton.addEventListener("click",()=>{
+  const desde=elemento("admin-filtro-desde"),hasta=elemento("admin-filtro-hasta");
+  const hoy=new Date();
+  const fechaLocal=d=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-");
+  const inicial=new Date(hoy), final=new Date(hoy);
+  switch (boton.dataset.periodoActividad) {
+    case "semana": inicial.setDate(hoy.getDate()-(hoy.getDay()+6)%7); final.setDate(inicial.getDate()+6); break;
+    case "mes": inicial.setDate(1); final.setMonth(hoy.getMonth()+1,0); break;
+    case "anterior": inicial.setMonth(hoy.getMonth()-1,1); final.setDate(0); break;
+    case "personalizado": desde.focus(); return;
+  }
+  desde.value=fechaLocal(inicial);
+  hasta.value=fechaLocal(final);
+  cargar();
+});
 navegacion[0].click();

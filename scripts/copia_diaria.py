@@ -1,6 +1,8 @@
 """Ejecuta una copia o registra su ejecución diaria en Windows."""
 import argparse
 import json
+import os
+import shutil
 import subprocess
 import sys
 from datetime import datetime, timedelta
@@ -14,7 +16,7 @@ CONFIGURACION = PROYECTO / "instance" / "copia_diaria.json"
 TAREA = "ElectroGrau - copia diaria"
 
 
-def registrar_tarea(identidad, hora):
+def registrar_tarea(identidad, hora, sustituir=False):
     inicio = datetime.combine(datetime.today(), hora)
     if inicio <= datetime.now():
         inicio += timedelta(days=1)
@@ -36,7 +38,10 @@ def registrar_tarea(identidad, hora):
     with TemporaryDirectory() as carpeta:
         xml = Path(carpeta) / "tarea.xml"
         ET.ElementTree(tarea).write(xml,encoding="utf-16",xml_declaration=True)
-        subprocess.run(["schtasks.exe","/Create","/TN",TAREA,"/XML",str(xml)],stdin=subprocess.DEVNULL,check=True)
+        comando = ["schtasks.exe","/Create","/TN",TAREA,"/XML",str(xml)]
+        if sustituir:
+            comando.append("/F")
+        subprocess.run(comando,stdin=subprocess.DEVNULL,check=True)
 
 
 def main():
@@ -46,10 +51,14 @@ def main():
     parser.add_argument("--adjuntos-laboratorio", type=Path)
     parser.add_argument("--clave", type=Path)
     parser.add_argument("--registrar", action="store_true")
+    parser.add_argument("--reprogramar", action="store_true", help="Actualiza el horario de la tarea ya configurada.")
     parser.add_argument("--ejecutar-tarea", action="store_true")
     parser.add_argument("--hora", default="03:00")
+    parser.add_argument("--segunda-copia", type=Path, help="Carpeta local separada, por ejemplo Dropbox.")
     args = parser.parse_args()
-    if args.ejecutar_tarea:
+    if sum((args.registrar,args.reprogramar,args.ejecutar_tarea))>1:
+        parser.error("Selecciona una sola operación.")
+    if args.ejecutar_tarea or args.reprogramar:
         opciones = json.loads(CONFIGURACION.read_text(encoding="utf-8"))
     else:
         if not args.base or not args.base.is_file() or not args.destino or not args.clave:
@@ -57,20 +66,31 @@ def main():
         almacen = args.adjuntos_laboratorio or args.base.parent / "laboratorio_archivos"
         opciones = {"base": str(args.base.resolve(strict=True)), "destino": str(args.destino.resolve()),
                     "almacen_lab": str(almacen.resolve()), "archivo_clave":str(args.clave.resolve())}
+        if args.segunda_copia:
+            opciones["segunda_copia"] = str(args.segunda_copia.resolve())
     sys.path.insert(0,str(PROYECTO))
     import administracion
     import copias_cifradas
     archivo_clave=opciones.pop("archivo_clave")
-    if args.registrar:
+    segunda = opciones.pop("segunda_copia", None)
+    if segunda:
+        segunda=Path(segunda).resolve(strict=True)
+        activos=[Path(opciones["base"]).parent,Path(opciones["almacen_lab"]),Path(opciones["destino"])]
+        if not segunda.is_dir() or any(segunda.is_relative_to(a) or a.is_relative_to(segunda) for a in activos):
+            parser.error("La segunda copia requiere una carpeta existente separada de todos los archivos activos.")
+    if args.registrar or args.reprogramar:
         if sys.platform != "win32" or args.ejecutar_tarea:
             parser.error("El registro de la tarea requiere Windows y rutas explícitas.")
         hora = datetime.strptime(args.hora, "%H:%M").time()
         copias_cifradas.cargar_clave(archivo_clave,opciones["destino"])
+        identidad = subprocess.check_output(["whoami"], text=True).strip()
+        if args.reprogramar:
+            registrar_tarea(identidad,hora,sustituir=True)
+            return
         CONFIGURACION.parent.mkdir(parents=True, exist_ok=True)
         with CONFIGURACION.open("x", encoding="utf-8") as fichero:
             json.dump({**opciones,"archivo_clave":archivo_clave}, fichero, indent=2)
         try:
-            identidad = subprocess.check_output(["whoami"], text=True).strip()
             registrar_tarea(identidad,hora)
         except subprocess.CalledProcessError:
             CONFIGURACION.unlink()
@@ -86,6 +106,17 @@ def main():
         administracion.registrar_copia(opciones["base"],None,"diaria","error")
         raise
     administracion.registrar_copia(opciones["base"],archivo.name,"diaria","correcta")
+    if segunda:
+        try:
+            with TemporaryDirectory(dir=archivo.parent,prefix=".segunda-") as temporal:
+                provisional=Path(temporal)/archivo.name
+                shutil.copyfile(archivo,provisional)
+                copias_cifradas.verificar(provisional,clave,Path(opciones["base"]).parent)
+                os.rename(provisional,segunda/archivo.name)
+            administracion.registrar_copia(opciones["base"],archivo.name,"segunda_copia_local","correcta")
+        except Exception:
+            administracion.registrar_copia(opciones["base"],archivo.name,"segunda_copia_local","error")
+            raise
     print(archivo)
 
 
