@@ -154,6 +154,7 @@ def test_permisos_bancos_y_propuesta_sepa(cliente_api,monkeypatch):
     assert recepcion.get("/economia").status_code==200
     assert recepcion.get(RAIZ+"informe").status_code==403
     assert recepcion.get(RAIZ+"mandatos").status_code==403
+    assert recepcion.get(RAIZ+"remesas/candidatas").status_code==403
     cliente=cliente_api.post("/api/clientes",json={"nombre":"Cliente SEPA de ensayo"}).json
     o=preparar_orden(cliente_api,cliente["id"])
     valorar(cliente_api,o)
@@ -175,6 +176,10 @@ def test_permisos_bancos_y_propuesta_sepa(cliente_api,monkeypatch):
         protegido=db.execute("SELECT protegido FROM eco_mandatos").fetchone()[0]
         assert iban.encode() not in protegido
     propuesta={"fecha":hoy,"lineas":[{"liquidacion":liquidacion,"mandato":mandato.json["id"]}]}
+    candidatas=cliente_api.get(RAIZ+"remesas/candidatas",query_string={"fecha":hoy})
+    assert candidatas.json[0]["id"]==liquidacion and candidatas.json[0]["mandatos"][0]["id"]==mandato.json["id"]
+    assert iban not in candidatas.text
     assert cliente_api.post(RAIZ+"remesas",json=propuesta).status_code==201
+    assert cliente_api.get(RAIZ+"remesas/candidatas").json==[]
     assert cliente_api.post(RAIZ+"remesas",json=propuesta).status_code==409
     assert cliente_api.get(RAIZ+"cobros").json[0]["cobrado"]==0

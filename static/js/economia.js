@@ -7,7 +7,7 @@ const tiposCliente = [["*","Todos"],["particular","Particular"],["taller","Talle
 let opcionesEco, vistaEco, previaEco, intentoCobro;
 let ordenValorada, permiteAjustar = false, turnoValoracion = 0, turnoServicio = 0, esperaServicio;
 let materialesValoracion=[];
-let pendientesEco=[], facturasEco=[], gastosEco=[], mandatosEco=[], remesaEco=[], cuentasEco=[];
+let pendientesEco=[], facturasEco=[], gastosEco=[], remesaEco=[];
 
 async function eco(ruta, metodo="GET", datos, headers={}) {
   if(metodo!=="GET")headers["X-CSRF-Token"]=csrfEco;
@@ -407,6 +407,11 @@ async function cargarGastos(){
     const li=textoEco("li",f.fecha+" · "+f.proveedor+" · "+f.factura+" · "+desglose(f)+
       " · "+(f.pagado?"Pagado":"Pendiente de pago")+" · "+(f.gestoria?"Entregado":"Pendiente de gestoría"));
     if(f.archivo)li.append(enlaceEco("PDF","documentos/gastos/"+f.id));
+    if (opcionesEco.compras_gestion) {
+      const enlace=textoEco("a","Abrir ficha en Compras","boton-secundario");
+      enlace.href="/compras-inventario?area=facturas&factura="+f.id;
+      li.append(" ",enlace);
+    }
     lista.append(li);
   }
   opciones("estado-gasto",gastosEco.map(f=>[f.id,f.proveedor+" · "+f.factura]));
@@ -417,16 +422,18 @@ function mostrarEstadoGasto(){
   form.pagado.checked=Boolean(f?.pagado);form.gestoria.checked=Boolean(f?.gestoria);
 }
 $e("estado-gasto")?.addEventListener("change",mostrarEstadoGasto);
-enviar("eco-gasto",async form=>{await guardar("gastos",new FormData(form));form.reset();await cargarGastos();});
+for(const [boton,id] of [["eco-nuevo-gasto","eco-gasto"],["eco-editar-estado-gasto","eco-gasto-estado"]])
+  $e(boton)?.addEventListener("click",()=>{$e(id).hidden=false;$e(id).querySelector("input,select")?.focus();});
+for(const boton of document.querySelectorAll("[data-cerrar-gasto]"))boton.addEventListener("click",()=>{boton.form.reset();boton.form.hidden=true;});
+enviar("eco-gasto",async form=>{await guardar("gastos",new FormData(form));form.reset();form.hidden=true;await cargarGastos();});
 enviar("eco-gasto-estado",async form=>{
   await guardar("gastos/"+form.gasto.value,{pagado:form.pagado.checked,gestoria:form.gestoria.checked},"PUT");
+  form.hidden=true;
   await cargarGastos();
 });
 
 async function cargarBanco(){
-  const [mandatos,remesas,facturas]=await Promise.all([eco("mandatos"),eco("remesas"),eco("liquidaciones")]);
-  mandatosEco=mandatos;
-  facturasEco=facturas.filter(f=>f.factura && f.saldo>0 && f.forma==="Domiciliación bancaria");
+  const [mandatos,remesas]=await Promise.all([eco("mandatos"),eco("remesas")]);
   listaEco("eco-lista-mandatos",mandatos.map(m=>m.referencia+" · "+nombreCliente(m.cliente_id)+" · "+m.esquema+" · "+m.estado+" · IBAN …"+m.ultimos));
   const lista=$e("eco-lista-remesas");lista.replaceChildren();
   for(const r of remesas){
@@ -444,14 +451,28 @@ async function cargarBanco(){
     const li=document.createElement("li");li.append(detalle);lista.append(li);
   }
   opciones("cambio-mandato",mandatos.map(m=>[m.id,m.referencia]));
-  opciones("remesa-liquidacion",facturasEco.map(f=>[f.id,f.factura+" · "+f.nombre+" · vence "+f.vence]));
+  await cargarCandidatasRemesa();
+}
+async function cargarCandidatasRemesa(){
+  const fecha=$e("remesa-fecha").value;
+  const datos=await eco("remesas/candidatas?fecha="+encodeURIComponent(fecha));
+  if(fecha!==$e("remesa-fecha").value)return;
+  facturasEco=datos;
+  opciones("remesa-liquidacion",facturasEco.map(f=>[f.id,f.factura+" · "+f.cliente+" · "+dinero(f.saldo)+" · vence "+f.vence]));
   cargarMandatosRemesa();
 }
 function cargarMandatosRemesa(){
   const f=facturasEco.find(x=>x.id===Number($e("remesa-liquidacion").value));
-  opciones("remesa-mandato",mandatosEco.filter(m=>m.estado==="Activo" && m.cliente_id===f?.cliente_id).map(m=>[m.id,m.referencia]));
+  const mandatos=f?.mandatos || [];
+  opciones("remesa-mandato",[["","Seleccionar autorización"],...mandatos.map(m=>[m.id,m.referencia+" · IBAN …"+m.ultimos])]);
+  if(mandatos.length===1)$e("remesa-mandato").value=mandatos[0].id;
 }
 $e("remesa-liquidacion")?.addEventListener("change",cargarMandatosRemesa);
+$e("remesa-fecha")?.addEventListener("change",()=>{
+  remesaEco=[];
+  $e("eco-remesa-lineas").replaceChildren();
+  cargarCandidatasRemesa().catch(e=>avisoEco(e.message,true));
+});
 enviar("eco-mandato",async form=>{
   const d=leer(form);form.iban.value="";
   await guardar("mandatos",{...d,cliente_id:Number(d.cliente)});form.reset();await cargarBanco();
@@ -468,41 +489,17 @@ accion("eco-remesa-agregar",()=>{
 });
 enviar("eco-remesa",async form=>{
   const fecha=form.fecha.value;
+  if(!remesaEco.length)throw new Error("Añade al menos una factura a la propuesta.");
+  const total=remesaEco.reduce((importe,l)=>importe+(facturasEco.find(f=>f.id===l.liquidacion)?.saldo || 0),0);
+  if(!confirm("¿Guardar una propuesta interna de "+remesaEco.length+" recibos por "+dinero(total)+"?"))return;
   await guardar("remesas",{fecha,lineas:remesaEco});remesaEco=[];$e("eco-remesa-lineas").replaceChildren();await cargarBanco();
-});
-
-async function cargarPermisos(){
-  const d=await eco("permisos");cuentasEco=d.cuentas;
-  opciones("permisos-usuario",d.cuentas.map(c=>[c.id,c.nombre]));
-  const e=$e("eco-alcances");e.replaceChildren();
-  for(const p of d.alcances){
-    const label=textoEco("label","");
-    const checkbox=document.createElement("input");checkbox.type="checkbox";checkbox.value=p;
-    label.append(checkbox,({ajustar_tarifas:"Ajustar tarifas en órdenes",compras_gestion:"Gestionar compras y documentos",
-      inventario_movimientos:"Registrar movimientos de materiales",direccion_lectura:"Consultar Dirección y estadísticas"})[p] || p);e.append(label);
-  }
-  marcarPermisos();
-}
-function marcarPermisos(){
-  const c=cuentasEco.find(x=>x.id===Number($e("permisos-usuario").value));
-  for(const campo of $e("eco-alcances").querySelectorAll("input")){
-    campo.disabled=c?.perfil==="laboratorio" && campo.value!=="inventario_movimientos";
-    campo.checked=!campo.disabled && Boolean(c?.permisos.includes(campo.value));
-  }
-}
-$e("permisos-usuario")?.addEventListener("change",marcarPermisos);
-enviar("eco-permisos",async form=>{
-  const d=leer(form);form.clave.value="";
-  await guardar("permisos",{usuario:Number(d.usuario),clave_admin:d.clave,
-    permisos:[...$e("eco-alcances").querySelectorAll("input:checked")].map(c=>c.value)},"PUT");
-  await cargarPermisos();
 });
 
 const botonesEco=[...document.querySelectorAll("[data-economia]")];
 const cargasEco={
   informes:cargarInforme,valoracion:()=>Promise.all([cargarValoracion(),cargarPreferencia()]),
   liquidaciones:()=>Promise.all([cargarTrabajos(),cargarLiquidaciones()]),cobros:cargarCobros,
-  gastos:cargarGastos,banco:cargarBanco,administrar:cargarPermisos
+  gastos:cargarGastos,banco:cargarBanco
 };
 for(const boton of botonesEco)boton.addEventListener("click",()=>{
   if(!opcionesEco)return;

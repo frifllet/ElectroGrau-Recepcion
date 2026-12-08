@@ -183,19 +183,26 @@ function listaRegistros(a,filas) {
 }
 function pintarPanel(d) {
   const bloque=nodo("div","","compra-indicadores");
-  function indicador(t,v,contenido) {
+  function indicador(t,v,contenido,area) {
     const n=nodo("article","","compra-indicador");
     n.append(nodo("h3",t),nodo("strong",v));
     if(contenido)n.append(contenido);
+    if(area){
+      const acceso=nodo("button","Abrir listado","boton-secundario");
+      acceso.type="button";
+      acceso.setAttribute("aria-label","Abrir listado: "+t);
+      acceso.addEventListener("click",()=>cambiarArea(area));
+      n.append(acceso);
+    }
     bloque.append(n);
   }
-  const lista=(t,a,r)=>indicador(t,r.length,r.length ? seccion("Ver registros",listaRegistros(a,r)) : null);
+  const lista=(t,a,r)=>indicador(t,r.length,r.length ? seccion("Ver registros",listaRegistros(a,r)) : null,a);
   const totales=o=>Object.entries(o).map(([m,v])=>moneda(v,m)).join(" · ") || "—";
   if(puedeGestionar()){
-    indicador("Inversión acumulada en equipamiento",totales(d.inversion));
-    indicador("Compras del mes",totales(d.compras_mes));
-    indicador("Gastos corrientes del mes",moneda(d.gastos_corrientes));
-    indicador("Valor de inventario",moneda(d.valor_inventario));
+    indicador("Inversión acumulada en equipamiento",totales(d.inversion),null,"equipos");
+    indicador("Compras del mes",totales(d.compras_mes),null,"pedidos");
+    indicador("Gastos corrientes del mes",moneda(d.gastos_corrientes),null,"facturas");
+    indicador("Valor de inventario",moneda(d.valor_inventario),null,"materiales");
     lista("Pedidos pendientes de recibir","pedidos",d.pedidos_pendientes);
     lista("Facturas pendientes de recibir","pedidos",d.facturas_pendientes);
     lista("Pendientes de gestoría","facturas",d.gestoria);
@@ -460,7 +467,13 @@ async function abrir(a,id_) {
 $c("cmp-cerrar").addEventListener("click",()=>dialogo.close());
 dialogo.addEventListener("close",()=>{++turnoFicha;});
 api("opciones").then(async d=>{
-  config=d;await precargar();cambiarArea(ordenVinculada ? "materiales" : "panel");
+  config=d;
+  await precargar();
+  const parametros=new URLSearchParams(location.search);
+  const facturas=parametros.get("area")==="facturas" && puedeGestionar();
+  cambiarArea(ordenVinculada ? "materiales" : facturas ? "facturas" : "panel");
+  const factura=Number(parametros.get("factura"));
+  if(facturas && Number.isSafeInteger(factura) && factura>0)await abrir("facturas",factura);
   if(ordenVinculada){
     const movimientos=await api("ordenes/"+ordenVinculada+"/consumos");
     $c("cmp-filtros").before(seccion("Consumos de la orden #"+ordenVinculada,tabla(["Material","Movimiento","Cantidad","Motivo"],

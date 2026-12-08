@@ -58,3 +58,10 @@ Partir de una copia verificada y probar migraciones repetidas sobre SQLite aisla
 - Los documentos se guardan en una SQLite de prueba independiente. El módulo no modifica liquidaciones, cobros ni facturas operativas. Los PDF y las series están marcados como prueba. El archivo de pruebas queda fuera del repositorio y no se incluye en el respaldo de producción.
 - Consultar `FACTURACION-REQUISITOS.md` para el estudio oficial. Quedan pendientes la integración y validación normativa, el correo, la rectificación parcial y los filtros adicionales de histórico. La AEAT y la gestoría no han validado esta implementación.
 - Pasaron 71 pruebas en un entorno aislado. La prueba adicional del histórico vacío se repitió junto con las pruebas específicas. En Edge se verificaron el alta de borradores y la apertura de la vista del documento marcado.
+
+## Fases 5 y 6 · V0.22.0
+
+- Facturas recibidas y gastos abre el listado y mantiene cerrados los formularios hasta iniciar una operación. Los registros enlazan a la ficha de Compras cuando el usuario tiene permiso. Comparten el identificador de `eco_gastos`. El panel de Compras ofrece accesos a sus listados y a los documentos vinculados.
+- Domiciliaciones muestra facturas elegibles para la fecha elegida, descarta las que ya están en propuestas y sugiere el mandato cuando solo hay uno aplicable. La confirmación indica recibos e importe. Los datos bancarios se muestran enmascarados. Las propuestas no registran cobros y el circuito carece de generación bancaria operativa.
+- La asignación de los permisos individuales que existían se reúne en la ficha de Administración, con reautenticación y auditoría del servidor. Se conserva la API existente. Continúa pendiente convertir los permisos base de Recepción y Laboratorio en opciones individuales.
+- Los avisos configurables por licencia y el vínculo explícito de cada renovación con su factura quedan pendientes. La actualización reutiliza las tablas existentes y no migra SQLite.

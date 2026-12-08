@@ -13,7 +13,7 @@ from hashlib import sha256
 from pathlib import Path
 from uuid import uuid4
 
-from flask import Blueprint, g, jsonify, render_template, request, send_file
+from flask import Blueprint, g, jsonify, redirect, render_template, request, send_file, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
 
 
@@ -236,7 +236,7 @@ def configurar(app, conexion):
                "liquidaciones":"liquidaciones","previsualizar":"liquidaciones","facturar":"liquidaciones",
                "exportar":"liquidaciones","cobros":"cobros","facturas_cobro":"cobros","gastos":"gastos","gasto_estado":"gastos",
                "informe":"informes","informe_exportar":"informes","mandatos":"banco","mandato_estado":"banco",
-               "remesas":"banco","detalle_remesa":"banco","permisos":"administrar"}
+               "remesas":"banco","detalle_remesa":"banco","candidatas_remesa":"banco","permisos":"administrar"}
         with closing(conexion()) as db:
             g.economia=acceso(db,g.usuario)
         requerido=rutas.get(request.endpoint.rsplit(".",1)[-1],alcance)
@@ -266,7 +266,11 @@ def configurar(app, conexion):
 
     @bp.get("/economia")
     def portada():
-        return render_template("economia.html")
+        if request.args.get("apartado")=="administrar" and "administrar" in g.economia:
+            return redirect(url_for("administracion.panel", _anchor="usuarios"))
+        with closing(conexion()) as db:
+            compras_gestion="compras_gestion" in compras.acceso(db,g.usuario)
+        return render_template("economia.html",compras_gestion=compras_gestion)
 
     @bp.get("/api/economia/opciones")
     def opciones():
@@ -274,8 +278,9 @@ def configurar(app, conexion):
             clientes=[dict(c) for c in db.execute("SELECT id,nombre,tipo FROM clientes ORDER BY nombre,id")]
             ordenes=[dict(o) for o in db.execute("SELECT id,numero,cliente_id,estado FROM ordenes ORDER BY id DESC")]
             movimientos="inventario_movimientos" in compras.acceso(db,g.usuario)
+            compras_gestion="compras_gestion" in compras.acceso(db,g.usuario)
         return jsonify(clientes=clientes,ordenes=ordenes,formas=FORMAS,tipos=TIPOS,
-                       permisos=sorted(g.economia),movimientos=movimientos)
+                       permisos=sorted(g.economia),movimientos=movimientos,compras_gestion=compras_gestion)
 
     def tipo_orden(db,id_):
         return db.execute("SELECT c.tipo FROM ordenes o JOIN clientes c ON c.id=o.cliente_id WHERE o.id=?",(id_,)).fetchone()
@@ -706,6 +711,21 @@ def configurar(app, conexion):
                 db.execute("INSERT INTO eco_remesa_lineas VALUES (?,?,?,?,?)",(f["id"],id_,l["mandato"],f["saldo"],f["vence"]))
             auditar(db,"proponer_remesa","remesas",id_)
         return jsonify(id=id_),201
+
+    @bp.get("/api/economia/remesas/candidatas")
+    def candidatas_remesa():
+        fecha=fecha_iso(request.args.get("fecha") or date.today().isoformat())
+        with closing(conexion()) as db:
+            mandatos={}
+            for m in db.execute("""SELECT id,cliente_id,referencia,esquema,ultimos FROM eco_mandatos
+                                   WHERE estado='Activo' AND firma<=? ORDER BY referencia""",(fecha,)):
+                mandatos.setdefault(m["cliente_id"],[]).append(dict(m))
+            reservadas={r[0] for r in db.execute("SELECT liquidacion_id FROM eco_remesa_lineas")}
+            return jsonify([dict(id=f["id"],factura=f["factura"],cliente=f["nombre"],vence=f["vence"],saldo=f["saldo"],
+                                 mandatos=mandatos.get(f["cliente_id"],[]))
+                            for f in _facturas(db) if f["factura"] and f["fecha_factura"]<=fecha
+                            and f["saldo"]>0 and f["forma"]=="Domiciliación bancaria" and f["vence"]<=fecha
+                            and f["id"] not in reservadas])
 
     @bp.get("/api/economia/remesas/<int:id_>")
     def detalle_remesa(id_):

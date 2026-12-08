@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=139">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/catalogo.css') }}?v=1">
   <script defer src="{{ url_for('static', filename='js/clientes.js') }}?v=1"></script>
-  <script defer src="{{ url_for('static', filename='js/economia.js') }}?v=10"></script>
+  <script defer src="{{ url_for('static', filename='js/economia.js') }}?v=11"></script>
   <script defer src="{{ url_for('static', filename='js/sesion.js') }}?v=1"></script>
 </head>
 <body data-inactividad="{{ plazo_sesion }}">
@@ -33,7 +33,7 @@
     {% endif %}
     <nav class="acciones-orden" aria-label="Apartados económicos">
       {% if usuario.perfil == 'administrador' %}<a class="boton-secundario" href="{{ url_for('facturacion.portada') }}">Facturación de prueba</a>{% endif %}
-      {% for id, nombre in [('informes','Panel y cierre'),('valoracion','Valoración y clientes'),('liquidaciones','Trabajos y gestoría'),('cobros','Cobros'),('gastos','Gastos'),('banco','Mandatos y propuestas SEPA'),('administrar','Permisos')] %}
+      {% for id, nombre in [('informes','Panel y cierre'),('valoracion','Valoración y clientes'),('liquidaciones','Trabajos y gestoría'),('cobros','Cobros'),('gastos','Facturas recibidas y gastos'),('banco','Domiciliaciones bancarias')] %}
       {% if id in g.economia %}<button type="button" class="boton-secundario" data-economia="{{ id }}" aria-pressed="false">{{ nombre }}</button>{% endif %}
       {% endfor %}
     </nav>
@@ -134,26 +134,31 @@
     {% endif %}
     {% if 'gastos' in g.economia %}
     <section id="eco-gastos" class="oculto">
-      <h2>Gastos</h2><ul id="eco-lista-gastos"></ul>
-      <form id="eco-gasto"><div class="cuadricula">
+      <h2>Facturas recibidas y gastos</h2><ul id="eco-lista-gastos"></ul>
+      <div class="acciones-orden">
+        <button type="button" class="boton-principal" id="eco-nuevo-gasto">Registrar nuevo gasto</button>
+        {% if compras_gestion %}<a class="boton-secundario" href="{{ url_for('compras.portada', area='facturas') }}">Facturas y pedidos en Compras</a>{% endif %}
+        <button type="button" class="boton-secundario" id="eco-editar-estado-gasto">Actualizar estado</button>
+      </div>
+      <form id="eco-gasto" hidden><div class="cuadricula">
         <div>{{ campo('gasto-proveedor','Proveedor') }}</div><div>{{ campo('gasto-factura','Factura') }}</div>
         <div>{{ campo('gasto-fecha','Fecha','date') }}</div><div>{{ campo('gasto-categoria','Categoría') }}</div>
         <div>{{ campo('gasto-base','Base imponible en euros') }}</div><div>{{ campo('gasto-iva','IVA en euros') }}</div>
       </div>{{ campo('gasto-concepto','Concepto') }}
       <label for="gasto-documento">PDF del proveedor</label><input id="gasto-documento" name="documento" type="file" accept=".pdf,application/pdf">
       <label><input name="pagado" type="checkbox" value="true"> Pagado</label><label><input name="gestoria" type="checkbox" value="true"> Entregado a gestoría</label>
-      {{ guardar('Registrar gasto') }}</form>
-      <form id="eco-gasto-estado">
+      {{ guardar('Registrar gasto') }}<button type="button" class="boton-secundario" data-cerrar-gasto>Cancelar</button></form>
+      <form id="eco-gasto-estado" hidden>
         <h3>Actualizar estado del gasto</h3>{{ selector('estado-gasto','Gasto') }}
         <label><input name="pagado" type="checkbox"> Pagado</label><label><input name="gestoria" type="checkbox"> Entregado a gestoría</label>
-        {{ guardar('Guardar estado') }}
+        {{ guardar('Guardar estado') }}<button type="button" class="boton-secundario" data-cerrar-gasto>Cancelar</button>
       </form>
     </section>
     {% endif %}
     {% if 'banco' in g.economia %}
     <section id="eco-banco" class="oculto">
-      <h2>Mandatos y propuestas SEPA</h2>
-      <p class="secundario">Las propuestas son internas. El envío al banco y los archivos bancarios quedan pendientes de validación.</p>
+      <h2>Domiciliaciones bancarias</h2>
+      <p class="secundario">Un mandato es la autorización del cliente para domiciliar un cobro. Una propuesta es una selección interna de facturas. Los envíos y archivos bancarios reales están desactivados.</p>
       <ul id="eco-lista-mandatos"></ul>
       <form id="eco-mandato">
         {{ cliente('mandato-cliente','Cliente') }}{{ campo('mandato-referencia','Referencia de mandato') }}
@@ -170,17 +175,8 @@
       <form id="eco-remesa">{{ campo('remesa-fecha','Fecha prevista','date') }}
         {{ selector('remesa-liquidacion','Factura domiciliada') }}{{ selector('remesa-mandato','Mandato') }}
         <button type="button" id="eco-remesa-agregar" class="boton-secundario">Añadir a la propuesta</button>
-        <ul id="eco-remesa-lineas"></ul>{{ guardar('Guardar propuesta interna') }}
+        <ul id="eco-remesa-lineas"></ul>{{ guardar('Revisar propuesta interna') }}
       </form><ul id="eco-lista-remesas"></ul>
-    </section>
-    {% endif %}
-    {% if 'administrar' in g.economia %}
-    <section id="eco-administrar" class="oculto">
-      <h2>Permisos económicos de Recepción</h2>
-      <form id="eco-permisos">{{ selector('permisos-usuario','Cuenta operativa') }}
-        <div id="eco-alcances"></div>{{ campo('permisos-clave','Tu contraseña de administrador','password') }}
-        {{ guardar('Guardar permisos') }}
-      </form>
     </section>
     {% endif %}
   </div>

@@ -6,6 +6,8 @@ const bytes = valor => valor >= 1024**3 ? (valor / 1024**3).toLocaleString("es-E
   (valor / 1024**2).toLocaleString("es-ES",{maximumFractionDigits:2})+" MiB";
 const navegacion = [...document.querySelectorAll("[data-apartado]")];
 const formularioUsuario = elemento("admin-usuario-form");
+const formularioPermisos = elemento("admin-permisos-form");
+let permisosAsignables = null;
 let cuentas = [];
 let apartado = "";
 let turno = 0;
@@ -157,6 +159,7 @@ async function cargar() {
 
 for (const boton of navegacion) boton.addEventListener("click",()=>{
   cerrarEditorUsuario();
+  formularioPermisos.hidden=true;
   apartado=boton.dataset.apartado;
   for (const opcion of navegacion) {
     const actual=opcion===boton;
@@ -176,6 +179,7 @@ function cerrarEditorUsuario() {
 }
 
 for (const boton of document.querySelectorAll("[data-accion-usuario]")) boton.addEventListener("click",()=>{
+  formularioPermisos.hidden=true;
   formularioUsuario.reset();
   formularioUsuario.accion.value=boton.dataset.accionUsuario;
   elemento("admin-usuario-titulo").textContent=boton.textContent;
@@ -184,6 +188,41 @@ for (const boton of document.querySelectorAll("[data-accion-usuario]")) boton.ad
   (formularioUsuario.usuario.disabled ? formularioUsuario.nombre : formularioUsuario.usuario).focus();
 });
 elemento("admin-cancelar-usuario").addEventListener("click",cerrarEditorUsuario);
+function pintarPermisosAsignados() {
+  const cuenta=permisosAsignables?.cuentas.find(c=>String(c.id)===formularioPermisos.usuario.value);
+  const contenedor=elemento("admin-permisos-alcances");
+  contenedor.replaceChildren();
+  if(!cuenta)return;
+  for(const permiso of permisosAsignables.alcances){
+    if(cuenta.perfil==="laboratorio" && permiso!=="inventario_movimientos")continue;
+    const etiqueta=document.createElement("label");
+    const control=document.createElement("input");
+    control.type="checkbox";
+    control.name="permiso";
+    control.value=permiso;
+    control.checked=cuenta.permisos.includes(permiso);
+    etiqueta.append(control," "+permiso.replaceAll("_"," "));
+    contenedor.append(etiqueta);
+  }
+}
+elemento("admin-permisos-abrir").addEventListener("click",async()=>{
+  try {
+    permisosAsignables=await pedir("/api/economia/permisos");
+    if(apartado!=="usuarios")return;
+    cerrarEditorUsuario();
+    formularioPermisos.reset();
+    formularioPermisos.usuario.replaceChildren(new Option("Selecciona una cuenta",""),
+      ...permisosAsignables.cuentas.map(c=>new Option(c.nombre,String(c.id))));
+    pintarPermisosAsignados();
+    formularioPermisos.hidden=false;
+    formularioPermisos.usuario.focus();
+  }catch(error){aviso(error.message,true);}
+});
+formularioPermisos.usuario.addEventListener("change",pintarPermisosAsignados);
+elemento("admin-permisos-cancelar").addEventListener("click",()=>{
+  formularioPermisos.reset();
+  formularioPermisos.hidden=true;
+});
 
 function gestionarFormulario(id, guardar) {
   elemento(id).addEventListener("submit",async e=>{
@@ -217,6 +256,12 @@ gestionarFormulario("admin-usuario-form",async datos=>{
   await pedir("/api/admin/usuarios"+(usuario ? "/"+usuario : ""),"POST",
     {...campos,accion:estado ? "cuenta" : accion,activo:accion==="activar"});
   cerrarEditorUsuario();
+});
+gestionarFormulario("admin-permisos-form",async datos=>{
+  const permisos=[...formularioPermisos.querySelectorAll("input[name=permiso]:checked")].map(c=>c.value);
+  await pedir("/api/economia/permisos","PUT",{usuario:Number(datos.usuario),permisos,clave_admin:datos.clave_admin});
+  formularioPermisos.reset();
+  formularioPermisos.hidden=true;
 });
 gestionarFormulario("admin-copia-form",({copia,clave_admin})=>pedir(
   "/api/admin/copias"+(copia ? "/"+encodeURIComponent(copia)+"/verificar" : ""),"POST",{clave_admin}));
