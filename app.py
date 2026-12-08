@@ -29,7 +29,7 @@ import economia
 import facturacion_pruebas
 
 app = Flask(__name__)
-app.config["VERSION"] = "V0.23.0"
+app.config["VERSION"] = "V0.23.1"
 app.json.ensure_ascii = False
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 app.config.setdefault("DATABASE", str(Path(__file__).resolve().parent / "instance" / "electrograu_demo.sqlite3"))
@@ -231,6 +231,8 @@ def permisos_portada():
         economicos=economia.acceso(db,usuario)
         compras_=compras.acceso(db,usuario)
         direccion_=direccion.acceso(db,usuario)
+        bloqueos={r[0] for r in db.execute("SELECT alcance FROM eco_permisos WHERE usuario_id=?",(usuario["id"],))}
+        bloqueos.intersection_update(seguridad.BLOQUEOS_PERFIL.get(usuario["perfil"],()))
     modulos=(
         (usuario["perfil"]=="administrador","seguridad","administracion.panel","Administración y","seguridad","Usuarios · Permisos · Copias"),
         (bool(economicos),"economia","economia.portada","Gestión","económica","Facturación · Cobros · Gastos"),
@@ -238,7 +240,7 @@ def permisos_portada():
         (bool(compras_),"compras","compras.portada","Compras e","inventario","Proveedores · Equipos · Licencias"),
         (direccion_,"direccion","direccion.portada","Dirección y","estadísticas","Rentabilidad · Objetivos · Informes"),
     )
-    return dict(permisos_economicos=economicos,permisos_compras=compras_,
+    return dict(permisos_economicos=economicos,permisos_compras=compras_,bloqueos=bloqueos,
                 modulos_empresa=[modulo[1:] for modulo in modulos if modulo[0]])
 
 

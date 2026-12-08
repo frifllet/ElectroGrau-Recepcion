@@ -72,3 +72,10 @@ Partir de una copia verificada y probar migraciones repetidas sobre SQLite aisla
 - Los anticipos de liquidaciones sin factura quedan fuera del pendiente por cliente hasta que exista factura. Los pagos anteriores a la emisión quedan fuera del cálculo de días de cobro.
 - Los escenarios mantienen sus entradas manuales y ofrecen recuperar los gastos fijos conocidos, el importe medio y el porcentaje variable cuando hay información suficiente. La facturación histórica y el tiempo registrado se muestran como referencias independientes.
 - Esta fase no altera el esquema ni sustituye los datos originales de costes y cobros.
+
+## Ajustes transversales · V0.23.1
+
+- La cuenta puede tener un nombre visible independiente del identificador de acceso. La edición mantiene las reglas de reautenticación y los controles del último administrador.
+- Administración puede restringir por cuenta las áreas base de Recepción y Laboratorio. Las restricciones se comprueban en servidor y en los accesos principales. Las autorizaciones por módulo conservan sus límites de perfil.
+- Las licencias nuevas proponen avisos a 30, 15 y 7 días. La migración conserva 60, 30, 15 y 7 días para licencias anteriores, incluidas las fichas Autel. La ficha admite vincular la factura existente de la licencia o renovación.
+- Migración aditiva de `seg_usuarios.nombre_visible` y `cmp_licencias.avisos`. Se conservan las columnas anteriores y los documentos. Las restricciones individuales reutilizan la tabla de permisos y solo se aplican cuando el administrador las asigna.

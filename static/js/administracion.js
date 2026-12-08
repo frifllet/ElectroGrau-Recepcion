@@ -84,7 +84,7 @@ function ajustarUsuario() {
 function pintarUsuarios(datos) {
   cuentas=datos;
   pintar("admin-lista-usuarios",cuentas.map(c =>
-    c.nombre+" · "+c.perfil+" · "+(c.activo ? "Activa" : "Desactivada")+" · Último acceso: "+fecha(c.ultimo_acceso)+
+    (c.nombre_visible ? c.nombre_visible+" ("+c.nombre+")" : c.nombre)+" · "+c.perfil+" · "+(c.activo ? "Activa" : "Desactivada")+" · Último acceso: "+fecha(c.ultimo_acceso)+
     (c.perfil==="administrador" ? " · Acceso completo" : " · Permisos adicionales: "+(c.permisos?.join(", ") || "Ninguno"))),"li");
   const selector=elemento("admin-usuario");
   const anterior=selector.value;
@@ -194,7 +194,9 @@ function pintarPermisosAsignados() {
   contenedor.replaceChildren();
   if(!cuenta)return;
   for(const permiso of permisosAsignables.alcances){
-    if(cuenta.perfil==="laboratorio" && permiso!=="inventario_movimientos")continue;
+    const restriccion=permiso.startsWith("bloquear_");
+    if(restriccion && !permisosAsignables.bloqueos_por_perfil[cuenta.perfil]?.includes(permiso))continue;
+    if(!restriccion && cuenta.perfil==="laboratorio" && permiso!=="inventario_movimientos")continue;
     const etiqueta=document.createElement("label");
     const control=document.createElement("input");
     control.type="checkbox";
@@ -247,6 +249,7 @@ function gestionarFormulario(id, guardar) {
 
 elemento("admin-usuario").addEventListener("change",e=>{
   const elegida=cuentas.find(c=>String(c.id)===e.target.value);
+  elemento("admin-nombre-visible").value=elegida?.nombre_visible || "";
   if (elegida) elemento("admin-perfil").value=elegida.perfil;
   ajustarUsuario();
 });

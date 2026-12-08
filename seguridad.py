@@ -25,6 +25,18 @@ LABORATORIO = {"lab_listar", "lab_crear", "lab_editar", "adjuntos_lab.lab_config
                "adjuntos_lab.lab_adjuntos", "adjuntos_lab.lab_editar_adjunto", "adjuntos_lab.lab_eliminar",
                "adjuntos_lab.lab_descargar_adjunto", "adjuntos_lab.lab_importar_zip"}
 COMUNES = {"inicio", "control_empresa", "resumen", "cerrar_sesion", "bloquear_sesion", "actividad_sesion"}
+BLOQUEOS = {
+    "bloquear_clientes": {"listar_clientes","buscar","alta_cliente","detalle_cliente","modificar_cliente",
+                          "objetos_cliente","crear_objeto_cliente","detalle_objeto"},
+    "bloquear_agenda": {"listar_citas","guardar_cita","eliminar_cita","vinculos_agenda","convertir_cita","datos_recepcion_cita"},
+    "bloquear_recepcion": {"alta_orden","firmar_recepcion_demo","registrar_entrega","convertir_cita","datos_recepcion_cita"},
+    "bloquear_edicion_ordenes": {"actualizar_orden","crear_intervencion","subir_adjunto"},
+    "bloquear_expedientes": LABORATORIO,
+}
+BLOQUEOS_PERFIL = {
+    "recepcion": tuple(k for k in BLOQUEOS if k!="bloquear_expedientes"),
+    "laboratorio": ("bloquear_edicion_ordenes","bloquear_expedientes"),
+}
 OPERACIONES = {"INSERT": "alta", "UPDATE": "modificacion", "DELETE": "eliminacion"}
 HASH_FICTICIO = generate_password_hash(token_urlsafe())
 
@@ -68,6 +80,8 @@ def inicializar(db):
     WHEN EXISTS(SELECT 1 FROM seg_auditoria WHERE id=NEW.id)
     BEGIN SELECT RAISE(ABORT,'Historial de solo lectura'); END;
     """)
+    if "nombre_visible" not in {fila[1] for fila in db.execute("PRAGMA table_info(seg_usuarios)")}:
+        db.execute("ALTER TABLE seg_usuarios ADD COLUMN nombre_visible TEXT")
     tablas = {"clientes":"id", "objetos":"id", "ordenes":"id", "citas":"id", "intervenciones":"id",
               "adjuntos":"id", "entregas":"orden_id", "recepciones_firmadas":"orden_id",
               "lab_expedientes":"id", "lab_archivos":"id", "seg_usuarios":"id"}
@@ -121,9 +135,17 @@ def configurar(app, conexion):
     def permiso():
         endpoint = request.endpoint
         perfil = g.usuario["perfil"]
-        return (perfil == "administrador" or endpoint in COMUNES | ORDENES or (endpoint or "").startswith(("compras.","direccion."))
+        permitido = (perfil == "administrador" or endpoint in COMUNES | ORDENES or (endpoint or "").startswith(("compras.","direccion."))
                 or perfil == "recepcion" and (endpoint in RECEPCION or (endpoint or "").startswith(("economia.","catalogo.")))
                 or perfil == "laboratorio" and endpoint in LABORATORIO)
+        if not permitido or perfil=="administrador":
+            return permitido
+        restricciones = {k for k in BLOQUEOS_PERFIL.get(perfil,()) if endpoint in BLOQUEOS[k]}
+        if not restricciones:
+            return True
+        with closing(conexion()) as db:
+            asignados={r[0] for r in db.execute("SELECT alcance FROM eco_permisos WHERE usuario_id=?",(g.usuario["id"],))}
+        return not restricciones.intersection(asignados)
 
     def error(mensaje, codigo):
         if request.path.startswith("/api/") or request.endpoint == "actividad_sesion":

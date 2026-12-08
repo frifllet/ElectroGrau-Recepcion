@@ -107,6 +107,8 @@ def inicializar(db):
     CREATE INDEX IF NOT EXISTS cmp_licencia_vence ON cmp_licencias(vence,proveedor_id);
     CREATE INDEX IF NOT EXISTS cmp_factura_pedido ON cmp_facturas(pedido_id);
     """)
+    if "avisos" not in {fila[1] for fila in db.execute("PRAGMA table_info(cmp_licencias)")}:
+        db.execute("ALTER TABLE cmp_licencias ADD COLUMN avisos TEXT NOT NULL DEFAULT '7,15,30,60'")
 
 
 def acceso(db, usuario):
@@ -286,11 +288,11 @@ def intento(db, tabla, datos):
     return identificador,huella,existente
 
 
-def aviso_vence(valor):
+def aviso_vence(valor, umbrales=(7,15,30,60)):
     if not valor:
         return None
     dias=(date.fromisoformat(valor)-date.today()).days
-    return dict(dias=dias,umbral=next((x for x in (7,15,30,60) if dias<=x),None))
+    return dict(dias=dias,umbral=next((x for x in umbrales if dias<=x),None))
 
 
 def acumular(filas, campo="total"):
@@ -379,7 +381,8 @@ def configurar(app, conexion):
         campos=("nombre","razon","fiscal","contacto","telefono","email","codigo","referencia","categoria","numero","proveedor","factura","modelo","serie")
         for r in filas:
             if "vence" in r and area in ("equipos","licencias"):
-                r["aviso"]=aviso_vence(r["vence"])
+                umbrales=tuple(map(int,r["avisos"].split(","))) if area=="licencias" else (7,15,30,60)
+                r["aviso"]=aviso_vence(r["vence"],umbrales)
         return [r for r in filas if
                 (not consulta or any(consulta in normalizar(str(r.get(k) or "")) for k in campos)) and
                 (not q.get("proveedor") or str(r.get("proveedor_id"))==q["proveedor"]) and
@@ -444,6 +447,14 @@ def configurar(app, conexion):
             if id_ is not None and not fila(db,tabla,id_):
                 return jsonify(error="Registro no encontrado."),404
             valores=validar_ficha(db,area,datos)
+            if area=="licencias" and ("avisos" in datos or id_ is None):
+                avisos=datos.get("avisos","7,15,30")
+                if not isinstance(avisos,str) or not re.fullmatch(r"[0-9]{1,3}(?:\s*,\s*[0-9]{1,3}){0,7}",avisos.strip()):
+                    raise ValueError("Indica hasta ocho umbrales de aviso separados por comas.")
+                dias=sorted({int(x) for x in avisos.split(",")})
+                if not all(1<=n<=365 for n in dias):
+                    raise ValueError("Cada aviso debe estar entre 1 y 365 días.")
+                valores["avisos"]=",".join(map(str,dias))
             if area=="proveedores":
                 identidad={normalizar(valores[k]) for k in ("nombre","razon") if normalizar(valores[k])}
                 if not valores["nombre_clave"] or any(identidad & {normalizar(r["nombre"]),normalizar(r["razon"])}

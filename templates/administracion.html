@@ -7,7 +7,7 @@
   <title>Administración y seguridad · ElectroGrau</title>
   <link rel="icon" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=139">
-  <script defer src="{{ url_for('static', filename='js/administracion.js') }}?v=3"></script>
+  <script defer src="{{ url_for('static', filename='js/administracion.js') }}?v=4"></script>
 </head>
 <body data-inactividad="{{ plazo_sesion }}">
   <main class="contenedor">
@@ -45,6 +45,7 @@
           <div id="admin-alta"><label for="admin-nombre">Nombre de usuario</label><input id="admin-nombre" name="nombre" maxlength="64" autocomplete="off"></div>
           <div id="admin-elegir-perfil"><label for="admin-perfil">Perfil</label>
             <select id="admin-perfil" name="perfil"><option value="recepcion">Recepción</option><option value="laboratorio">Laboratorio</option><option value="administrador">Administrador</option></select>
+            <label for="admin-nombre-visible">Nombre visible</label><input id="admin-nombre-visible" name="nombre_visible" maxlength="120">
           </div>
           <div id="admin-nueva-clave"><label for="admin-clave">Nueva contraseña</label><input id="admin-clave" name="clave" type="password" minlength="12" maxlength="256" autocomplete="new-password"></div>
           <label for="admin-clave-usuario">Tu contraseña de administrador</label><input id="admin-clave-usuario" name="clave_admin" type="password" maxlength="256" autocomplete="current-password" required>

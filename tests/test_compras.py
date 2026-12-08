@@ -100,9 +100,15 @@ def test_factura_compartida_pagos_avisos_permisos_y_restauracion(cliente_api, pr
     vence=(date.today()+timedelta(days=12)).isoformat()
     eq=crear(c,"equipos",dict(nombre="Osciloscopio ficticio",categoria="Osciloscopios",vence=vence,
                               factura_id=factura,compra=HOY,coste="15"))
-    crear(c,"licencias",dict(nombre="Software ficticio",tipo="Acceso temporal",equipo_id=eq,vence=vence,estado="Activa"))
+    datos_licencia=dict(nombre="Software ficticio",tipo="Acceso temporal",equipo_id=eq,vence=vence,estado="Activa")
+    licencia=crear(c,"licencias",datos_licencia)
+    assert c.get(RAIZ+f"licencias/{licencia}").json["registro"]["avisos"]=="7,15,30"
     panel=c.get(RAIZ+"panel").json
     assert panel["garantias"][0]["aviso"]["umbral"]==panel["licencias"][0]["aviso"]["umbral"]==15
+    ruta=RAIZ+f"licencias/{licencia}"
+    assert c.put(ruta,json=datos_licencia|{"avisos":"365, 4, 12"}).status_code==200
+    assert c.get(ruta).json["registro"]["avisos"]=="4,12,365"
+    assert c.put(ruta,json=datos_licencia|{"avisos":"0,30"}).status_code==400
     assert panel["gastos_corrientes"]==0 and panel["inversion"]=={"EUR":1500}
     for ext in ("pdf","csv","xlsx"):
         r=c.get(RAIZ+f"facturas.{ext}")

@@ -11,6 +11,30 @@ import copias_cifradas as copias
 from conftest import CLAVE_PRUEBA, autenticar
 
 
+def test_nombre_visible_y_restricciones_individuales(cliente_api):
+    recepcion=modulo.app.test_client()
+    autenticar(recepcion,"recepcion")
+    cuentas=cliente_api.get("/api/admin/usuarios?permisos=1").json
+    cuenta=next(u for u in cuentas if u["nombre"]=="recepcion")
+    id_=cuenta["id"]
+    def agenda():
+        return recepcion.get("/api/agenda?fecha=2026-12-08").status_code
+    assert agenda()==200
+    assert cliente_api.post(f"/api/admin/usuarios/{id_}",json={
+        "accion":"perfil","perfil":"recepcion","nombre_visible":"Recepción de prueba","clave_admin":CLAVE_PRUEBA
+    }).status_code==200
+    visible=next(u for u in cliente_api.get("/api/admin/usuarios?permisos=1").json if u["id"]==id_)
+    assert visible["nombre_visible"]=="Recepción de prueba" and visible["nombre"]=="recepcion"
+    autenticar(recepcion,"recepcion")
+    datos={"usuario":id_,"clave_admin":CLAVE_PRUEBA,"permisos":["bloquear_agenda"]}
+    assert cliente_api.put("/api/economia/permisos",json=datos).status_code==200
+    assert agenda()==403
+    assert 'id="btn-agenda" class="gran-boton agenda-tarjeta oculto"' in recepcion.get("/").text
+    assert recepcion.get("/api/clientes").status_code==200
+    assert cliente_api.put("/api/economia/permisos",json=datos|{"permisos":[]}).status_code==200
+    assert agenda()==200
+
+
 def test_panel_y_api_exclusivos_para_admin(preparar_app, cliente_api):
     assert 'href="/administracion"' in cliente_api.get("/control-empresa").text
     assert cliente_api.get("/administracion").status_code == 200

@@ -16,14 +16,17 @@
 </head>
 <body data-inactividad="{{ plazo_sesion }}" data-perfil="{{ usuario.perfil }}">
   {% set recepcion = usuario.perfil in ('administrador','recepcion') %}
-  {% set laboratorio = usuario.perfil in ('administrador','laboratorio') %}
+  {% set laboratorio = usuario.perfil in ('administrador','laboratorio') and 'bloquear_expedientes' not in bloqueos %}
+  {% set agenda = recepcion and 'bloquear_agenda' not in bloqueos %}
+  {% set entradas = recepcion and 'bloquear_recepcion' not in bloqueos and 'bloquear_clientes' not in bloqueos %}
+  {% set clientes = recepcion and 'bloquear_clientes' not in bloqueos %}
   <header class="cabecera">
     <button id="logo-laboratorio" class="marca marca-enlace" type="button" aria-label="Abrir Laboratorio técnico" title="Laboratorio técnico · acceso interno" {% if not laboratorio %}disabled{% endif %}>
       <img class="logo-real" src="{{ url_for('static', filename='img/logo-electrograu.webp') }}" alt="ElectroGrau · Electrónica y programación · Diagnosis avanzada del automóvil">
       <div class="logo-respaldo" aria-hidden="true">ELECTRO<span>GRAU</span><small>ELECTRÓNICA · PROGRAMACIÓN</small></div>
     </button>
     <div class="cabecera-derecha">
-      <button id="abrir-agenda" class="agenda-header{% if not recepcion %} oculto{% endif %}" type="button" aria-label="Abrir la agenda de citas">
+      <button id="abrir-agenda" class="agenda-header{% if not agenda %} oculto{% endif %}" type="button" aria-label="Abrir la agenda de citas">
         <span class="agenda-icono">▦</span><span id="reloj" class="fecha-texto"></span><strong id="hora-actual"></strong><span class="agenda-enlace">Agenda ↗</span>
       </button>
       <form method="post" action="{{ url_for('cerrar_sesion') }}" class="salir-sesion">
@@ -37,11 +40,11 @@
   <main class="contenedor">
     <section id="inicio-panel" class="pantalla-inicio" aria-label="Panel principal">
       <div class="cuatro-accesos">
-        <button id="btn-vehiculo" class="gran-boton vehiculo{% if not recepcion %} oculto{% endif %}" type="button">
+        <button id="btn-vehiculo" class="gran-boton vehiculo{% if not entradas %} oculto{% endif %}" type="button">
           <span class="detalle-angulo"></span><span class="fotografia"></span>
           <span class="contenido-boton"><span class="textos"><small>RECEPCIÓN DE</small><strong>VEHÍCULOS</strong></span></span>
         </button>
-        <button id="btn-modulo" class="gran-boton servicio{% if not recepcion %} oculto{% endif %}" type="button">
+        <button id="btn-modulo" class="gran-boton servicio{% if not entradas %} oculto{% endif %}" type="button">
           <span class="detalle-angulo"></span><span class="fotografia"></span>
           <span class="contenido-boton"><span class="textos"><small>RECEPCIÓN DE</small><strong>SERVICIO</strong></span></span>
         </button>
@@ -49,11 +52,11 @@
           <span class="detalle-angulo"></span><span class="fotografia"></span>
           <span class="contenido-boton"><span class="textos"><small>ESTADO DE</small><strong>TRABAJOS</strong><span class="detalle-boton">En curso · Entrega · Facturar · Cobro</span></span></span>
         </button>
-        <button id="btn-clientes" class="gran-boton clientes{% if not recepcion %} oculto{% endif %}" type="button">
+        <button id="btn-clientes" class="gran-boton clientes{% if not clientes %} oculto{% endif %}" type="button">
           <span class="detalle-angulo"></span><span class="fotografia"></span>
           <span class="contenido-boton"><span class="textos"><small>GESTIÓN DE</small><strong>CLIENTES</strong><span class="detalle-boton">Gestión y búsqueda</span></span></span>
         </button>
-        <button id="btn-agenda" class="gran-boton agenda-tarjeta{% if not recepcion %} oculto{% endif %}" type="button">
+        <button id="btn-agenda" class="gran-boton agenda-tarjeta{% if not agenda %} oculto{% endif %}" type="button">
           <span class="detalle-angulo"></span><span class="fotografia"></span>
           <span class="contenido-boton"><span class="textos"><small>AGENDA Y</small><strong>CITAS</strong><span class="detalle-boton">Planificación diaria</span></span></span>
         </button>

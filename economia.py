@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from flask import Blueprint, g, jsonify, redirect, render_template, request, send_file, url_for
 from werkzeug.exceptions import RequestEntityTooLarge
+import seguridad
 
 
 FORMAS = ("Efectivo","Tarjeta","Transferencia","Domiciliación bancaria","Otros")
@@ -743,12 +744,13 @@ def configurar(app, conexion):
                 cuentas=[dict(f) for f in db.execute("SELECT id,nombre,perfil FROM seg_usuarios WHERE perfil IN ('recepcion','laboratorio') AND activo=1")]
                 for cuenta in cuentas:
                     cuenta["permisos"]=[f[0] for f in db.execute("SELECT alcance FROM eco_permisos WHERE usuario_id=?",(cuenta["id"],))]
-            return jsonify(cuentas=cuentas,alcances=(*PERMISOS_ASIGNABLES,*compras.PERMISOS,direccion.PERMISO))
+            return jsonify(cuentas=cuentas,alcances=(*PERMISOS_ASIGNABLES,*compras.PERMISOS,direccion.PERMISO,*seguridad.BLOQUEOS),
+                           bloqueos_por_perfil=seguridad.BLOQUEOS_PERFIL)
         datos=cuerpo()
         clave=datos.get("clave_admin")
         id_=datos.get("usuario")
         permisos_=datos.get("permisos")
-        if type(id_) is not int or not 0<id_<2**63 or not isinstance(permisos_,list) or any(p not in (*PERMISOS_ASIGNABLES,*compras.PERMISOS,direccion.PERMISO) for p in permisos_):
+        if type(id_) is not int or not 0<id_<2**63 or not isinstance(permisos_,list) or any(p not in (*PERMISOS_ASIGNABLES,*compras.PERMISOS,direccion.PERMISO,*seguridad.BLOQUEOS) for p in permisos_):
             raise ValueError("Selecciona una cuenta y permisos válidos.")
         if "ajustar_tarifas" in permisos_ and "valoracion" not in permisos_:
             raise ValueError("El ajuste de tarifas requiere el permiso de valoración.")
@@ -760,8 +762,11 @@ def configurar(app, conexion):
             cuenta=db.execute("SELECT perfil FROM seg_usuarios WHERE id=? AND activo=1",(id_,)).fetchone()
             if not cuenta or cuenta["perfil"] not in ("recepcion","laboratorio"):
                 raise ValueError("Selecciona una cuenta operativa activa.")
-            if cuenta["perfil"]=="laboratorio" and any(p!="inventario_movimientos" for p in permisos_):
-                raise ValueError("Laboratorio solo puede recibir permiso de movimiento de materiales.")
+            limites=seguridad.BLOQUEOS_PERFIL[cuenta["perfil"]]
+            if any(p in seguridad.BLOQUEOS and p not in limites for p in permisos_):
+                raise ValueError("La restricción no corresponde al perfil seleccionado.")
+            if cuenta["perfil"]=="laboratorio" and any(p not in ("inventario_movimientos",*limites) for p in permisos_):
+                raise ValueError("Laboratorio solo admite movimiento de materiales y restricciones de su perfil.")
             db.execute("DELETE FROM eco_permisos WHERE usuario_id=?",(id_,))
             db.executemany("INSERT INTO eco_permisos VALUES (?,?)",[(id_,p) for p in set(permisos_)])
             auditar(db,"permisos_economicos","usuarios",id_)

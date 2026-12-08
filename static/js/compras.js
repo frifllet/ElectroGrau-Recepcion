@@ -114,7 +114,8 @@ function campos(area_,excluir) {
       sel("tipo","Tipo de licencia",config.tipos_licencia,true),text("contratacion","Contratación",false,"date"),text("activacion","Activación",false,"date"),
       text("vence","Vencimiento",false,"date"),dinero("coste","Coste"),text("moneda","Moneda"),text("periodicidad","Periodicidad"),
       sel("renovacion","Renovación",["Manual","Automática"],true),sel("estado","Estado",["Activa","Pendiente","Vencida","Cancelada"],true),
-      text("portal","Portal oficial",false,"url"),text("condiciones","Condiciones de renovación sin claves",false,"textarea"),id("factura_id","Factura vinculada",fac())];
+      text("avisos","Avisos de renovación en días (separados por comas)"),text("portal","Portal oficial",false,"url"),
+      text("condiciones","Condiciones de renovación sin claves",false,"textarea"),id("factura_id","Factura de licencia o renovación",fac())];
   }
 }
 function grupo(campos_,valores={},almacenado=false) {
@@ -275,7 +276,7 @@ async function guardarFicha(a,r,datos) {
 }
 function editor(a,r,detalle) {
   const defecto={activo:true,fecha:fechaLocal(),moneda:"EUR",estado:a==="pedidos" ? config.estados_pedido[0] : a==="equipos" ? config.estados_equipo[0] : "Pendiente",
-    pago:"Pendiente",origen:"Nacional",revision_fiscal:"Pendiente de revisión",renovacion:"Manual",minimo:0};
+    pago:"Pendiente",origen:"Nacional",revision_fiscal:"Pendiente de revisión",renovacion:"Manual",minimo:0,avisos:"7,15,30"};
   const contenido=nodo("div");
   const datos=grupo(campos(a,r?.id),{...defecto,...r},!!r);
   contenido.append(datos);
@@ -307,7 +308,7 @@ function editor(a,r,detalle) {
 function fichaSimple(a,r) {
   const etiquetas={nombre:"Nombre",marca:"Marca",modelo:"Modelo",serie:"Número de serie",categoria:"Categoría",ubicacion:"Ubicación",
     estado:"Estado",puesta_servicio:"Puesta en servicio",vence:"Vencimiento",codigo:"Código",minimo:"Stock mínimo",stock:"Existencias",
-    unidad:"Unidad",observaciones:"Observaciones",garantia:"Garantía"};
+    unidad:"Unidad",observaciones:"Observaciones",garantia:"Garantía",avisos:"Avisos de renovación (días)"};
   return tabla(["Campo","Valor"],Object.entries(etiquetas).filter(([k])=>r[k]!==undefined)
     .map(([k,l])=>[l,["minimo","stock"].includes(k) ? cantidadVisible(r[k]) : r[k]]));
 }

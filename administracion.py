@@ -119,7 +119,9 @@ def configurar(app, conexion, destino_copias, raiz_lab, ruta_clave):
                 FROM seg_usuarios u ORDER BY u.nombre""")
             cuentas = list(map(dict,filas))
             if request.args.get("permisos") == "1":
+                nombres = dict(db.execute("SELECT id,nombre_visible FROM seg_usuarios"))
                 for cuenta in cuentas:
+                    cuenta["nombre_visible"] = nombres[cuenta["id"]]
                     cuenta["permisos"] = [f[0] for f in db.execute(
                         "SELECT alcance FROM eco_permisos WHERE usuario_id=? ORDER BY alcance", (cuenta["id"],))]
             return jsonify(cuentas)
@@ -136,6 +138,10 @@ def configurar(app, conexion, destino_copias, raiz_lab, ruta_clave):
             if error:
                 return error
             accion = datos.get("accion")
+            visible=datos.get("nombre_visible")
+            if visible is not None and (not isinstance(visible,str) or len(visible)>120):
+                return jsonify(error="El nombre visible admite hasta 120 caracteres."),400
+            visible=visible.strip() or None if visible is not None else None
             if usuario_id is None:
                 nombre, perfil, clave = (datos.get(k) for k in ("nombre","perfil","clave"))
                 if not isinstance(nombre,str) or not re.fullmatch(r"[a-z0-9._-]{3,64}",nombre.strip().lower()):
@@ -144,8 +150,8 @@ def configurar(app, conexion, destino_copias, raiz_lab, ruta_clave):
                     return jsonify(error="Selecciona un perfil e introduce una contraseña de 12 a 256 caracteres."),400
                 if db.execute("SELECT 1 FROM seg_usuarios WHERE nombre=?",(nombre.strip().lower(),)).fetchone():
                     return jsonify(error="El nombre de usuario ya existe."),409
-                db.execute("INSERT INTO seg_usuarios(nombre,clave,perfil) VALUES (?,?,?)",
-                           (nombre.strip().lower(),generate_password_hash(clave),perfil))
+                db.execute("INSERT INTO seg_usuarios(nombre,clave,perfil,nombre_visible) VALUES (?,?,?,?)",
+                           (nombre.strip().lower(),generate_password_hash(clave),perfil,visible))
                 return jsonify(ok=True),201
             usuario = db.execute("SELECT perfil,activo FROM seg_usuarios WHERE id=?",(usuario_id,)).fetchone()
             if not usuario:
@@ -159,6 +165,8 @@ def configurar(app, conexion, destino_copias, raiz_lab, ruta_clave):
                 except ValueError as exc:
                     return jsonify(error=str(exc)),409
                 db.execute("UPDATE seg_usuarios SET perfil=? WHERE id=?",(perfil,usuario_id))
+                if "nombre_visible" in datos:
+                    db.execute("UPDATE seg_usuarios SET nombre_visible=? WHERE id=?",(visible,usuario_id))
             elif accion == "cuenta":
                 activo=datos.get("activo")
                 if type(activo) is not bool:
