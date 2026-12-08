@@ -42,3 +42,11 @@ Partir de una copia verificada y probar migraciones repetidas sobre SQLite aisla
 - Copias con ensayo de restauración aislada desde el panel, confirmación de contraseña, inventario de tamaños y espacio disponible. El ensayo elimina el temporal descifrado al concluir. La recuperación de producción se hace por procedimiento supervisado y con ruta independiente.
 - La tarea de Windows se prepara con `scripts/copia_diaria.py --registrar --hora 03:00` y las rutas locales. `--reprogramar --hora HH:MM` permite cambiar el horario como la misma cuenta. `--segunda-copia` habilita una copia adicional local en el mismo volumen, verificada antes de su traslado. La confirmación de sincronización remota y la custodia externa de la clave siguen pendientes. Windows denegó el registro de la tarea en la sesión automatizada. Se requiere una consola con los permisos adecuados.
 - Esta entrega no requiere modificar el esquema.
+- Se obtuvo una copia cifrada y verificada antes de actualizar y quedó conservada la revisión V0.18.0. Pasaron 69 pruebas. Edge sobre HTTPS aislado confirmó alta de usuarios, creación, verificación y restauración de prueba de copias, actividad, almacenamiento y bloqueo. Se comprobó V0.19.0 por HTTPS en la instalación operativa.
+
+## Fase 3 · V0.20.0
+
+- Panel económico con descargas PDF, CSV y XLSX por apartado. Se mantienen los informes conjuntos. Los filtros incluyen cliente, tipo, ejercicio, semana, mes e intervalo, y permiten incluir pendientes anteriores y distinguir su estado de valoración.
+- Las condiciones comerciales se editan desde la ficha del cliente con los permisos económicos existentes. La liquidación recupera las condiciones habituales y admite forma y plazo excepcionales en la propia operación.
+- Accesos de retorno desde valoración a la orden, navegación al inventario con la orden seleccionada y separación entre el coste interno de un consumo y su precio de venta. Registrar cobro desde el panel selecciona la liquidación correspondiente sin repetir la búsqueda.
+- Se conservan las pantallas especializadas para las operaciones que todavía requieren su flujo completo. Quedan pendientes el editor de valoración dentro de la propia ficha y la integración restante de trabajos y gestoría. Esta entrega no requiere migrar SQLite.

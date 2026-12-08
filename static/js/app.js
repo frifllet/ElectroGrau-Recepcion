@@ -1079,10 +1079,50 @@ function lineaFicha(contenedor,etiqueta,valor,tipo=null) {
   } else fila.append(texto("strong",valor || "—"));
   contenedor.append(fila);
 }
+const condicionesFicha=el("ficha-condiciones");
+let fichaCondicionesId=null;
+function limpiarCondicionesFicha() {
+  if (!condicionesFicha) return;
+  condicionesFicha.open=false;
+  fichaCondicionesId=null;
+  el("ficha-condiciones-form").reset();
+  el("ficha-condiciones-guardar").disabled=true;
+  el("ficha-condiciones-aviso").textContent="";
+}
+condicionesFicha?.addEventListener("toggle",async ()=>{
+  const id=clienteEnFicha?.id;
+  if (!id || !condicionesFicha.open || fichaCondicionesId===id) return;
+  const mensaje=el("ficha-condiciones-aviso");
+  try {
+    const datos=await solicitar("/api/economia/clientes/"+id);
+    if (clienteEnFicha?.id!==id || !condicionesFicha.open) return;
+    el("ficha-facturacion").value=datos.modo;
+    el("ficha-forma-pago").value=datos.forma;
+    el("ficha-plazo-pago").value=datos.plazo;
+    fichaCondicionesId=id;
+    el("ficha-condiciones-guardar").disabled=false;
+    mensaje.textContent="";
+  } catch(e) { if(clienteEnFicha?.id===id) mensaje.textContent=e.message; }
+});
+el("ficha-condiciones-form")?.addEventListener("submit",async e=>{
+  e.preventDefault();
+  const id=fichaCondicionesId, boton=el("ficha-condiciones-guardar");
+  if (!id || boton.disabled || clienteEnFicha?.id!==id) return;
+  boton.disabled=true;
+  try {
+    await solicitar("/api/economia/clientes/"+id,{method:"PUT",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({modo:el("ficha-facturacion").value,forma:el("ficha-forma-pago").value,
+        plazo:Number(el("ficha-plazo-pago").value)})});
+    if (fichaCondicionesId===id) el("ficha-condiciones-aviso").textContent="Condiciones guardadas.";
+  } catch(error) {
+    if (fichaCondicionesId===id) el("ficha-condiciones-aviso").textContent=error.message;
+  } finally { if (fichaCondicionesId===id) boton.disabled=false; }
+});
 async function abrirFicha(id) {
   const bloque=el("ficha-contactos");
   bloque.replaceChildren();
   el("ficha-editor").classList.add("oculto");
+  limpiarCondicionesFicha();
   el("ficha-mensaje").textContent="";
   try {
     const datos=await solicitar("/api/clientes/"+encodeURIComponent(id));

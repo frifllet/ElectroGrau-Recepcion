@@ -89,6 +89,15 @@ def test_economia_importes_agrupacion_y_exportaciones(cliente_api):
         "fecha": hoy, "importe": "143.64", "forma": "Transferencia"
     }).status_code == 201
     comprobar_situacion("Facturado y cobrado")
+    informe = RAIZ + "informe"
+    filtros = {"cliente":titular["id"], "desde":hoy, "hasta":hoy}
+    datos_informe = cliente_api.get(informe, query_string=filtros).json
+    assert [f["id"] for f in datos_informe["emitidas"]]==[liq]
+    for extension in ("pdf","csv","xlsx"):
+        respuesta=cliente_api.get(informe+"."+extension,query_string={**filtros,"seccion":"emitidas"})
+        assert respuesta.status_code==200
+        assert "emitidas" in respuesta.headers["Content-Disposition"]
+    assert cliente_api.get(informe+".csv",query_string={**filtros,"seccion":"desconocido"}).status_code==400
 
 
 def test_factura_cobros_gastos_y_restauracion(cliente_api,preparar_app,tmp_path):

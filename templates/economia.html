@@ -8,7 +8,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=139">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/catalogo.css') }}?v=1">
   <script defer src="{{ url_for('static', filename='js/clientes.js') }}?v=1"></script>
-  <script defer src="{{ url_for('static', filename='js/economia.js') }}?v=9"></script>
+  <script defer src="{{ url_for('static', filename='js/economia.js') }}?v=10"></script>
   <script defer src="{{ url_for('static', filename='js/sesion.js') }}?v=1"></script>
 </head>
 <body data-inactividad="{{ plazo_sesion }}">
@@ -28,6 +28,9 @@
 <main class="contenedor">
   <div class="panel panel-economia">
     <header class="fila-titulo"><h1>Gestión económica</h1>{% include "volver_empresa.html" %}</header>
+    {% if request.args.get('orden', type=int) and 'valoracion' in g.economia %}
+    <p><a class="boton-secundario" href="{{ url_for('inicio', orden=request.args.get('orden', type=int)) }}">← Volver a la orden de trabajo</a></p>
+    {% endif %}
     <nav class="acciones-orden" aria-label="Apartados económicos">
       {% for id, nombre in [('informes','Panel y cierre'),('valoracion','Valoración y clientes'),('liquidaciones','Trabajos y gestoría'),('cobros','Cobros'),('gastos','Gastos'),('banco','Mandatos y propuestas SEPA'),('administrar','Permisos')] %}
       {% if id in g.economia %}<button type="button" class="boton-secundario" data-economia="{{ id }}" aria-pressed="false">{{ nombre }}</button>{% endif %}
@@ -39,8 +42,12 @@
       <h2>Panel y cierre mensual</h2>
       <form id="eco-filtro-informe"><div class="cuadricula">
         <div>{{ campo('informe-mes','Mes','month') }}</div><div>{{ selector('informe-tipo','Tipo de cliente') }}</div>
+        <div>{{ campo('informe-ejercicio','Ejercicio completo','number',false) }}</div>
+        <div><label for="informe-semana">Semana (AAAA-WNN)</label><input id="informe-semana" name="semana" type="week" pattern="[0-9]{4}-W[0-9]{2}"></div>
+        <div>{{ cliente('informe-cliente','Cliente') }}</div>
+        <div><label for="informe-valoracion">Estado de valoración</label><select id="informe-valoracion" name="valoracion"><option value="">Todos</option><option value="valorado">Valorados</option><option value="sin_valorar">Sin valorar</option></select></div>
         <div>{{ campo('informe-desde','Desde','date',false) }}</div><div>{{ campo('informe-hasta','Hasta','date',false) }}</div>
-      </div>{{ guardar('Consultar') }}</form>
+      </div><label><input type="checkbox" name="anteriores" value="1"> Incluir trabajos pendientes de periodos anteriores</label>{{ guardar('Consultar') }}</form>
       <div class="acciones-orden" id="eco-exportar-cierre"></div>
       <ul id="eco-resumen"></ul><div id="eco-cierre"></div>
     </section>
@@ -65,6 +72,7 @@
           <label for="valor-material">Material consumido en esta orden</label>
           <select id="valor-material"><option value="">Seleccionar consumo</option></select>
           <button type="button" class="boton-secundario" id="eco-material">Añadir consumo a valoración</button>
+          <a class="boton-secundario oculto" id="eco-inventario" href="{{ url_for('compras.portada') }}">Registrar consumo en inventario</a>
         </div>
         <button type="button" class="boton-secundario" id="eco-linea">Añadir concepto</button>
         <label for="valor-notas">Observaciones económicas</label><textarea id="valor-notas" maxlength="2000"></textarea>
@@ -92,6 +100,10 @@
         <button type="button" id="eco-todos" class="boton-secundario">Seleccionar trabajos visibles con valoración</button>
         <div id="eco-trabajos"></div>
         {{ campo('liquidacion-periodo','Mes de los trabajos','month') }}
+        <details><summary>Condiciones excepcionales de esta liquidación</summary>
+          <label for="liquidacion-forma">Forma de pago</label><select id="liquidacion-forma"><option value="">Usar la habitual</option></select>
+          <label for="liquidacion-plazo">Plazo en días</label><input id="liquidacion-plazo" type="number" min="0" max="365" placeholder="Usar el habitual">
+        </details>
         {{ guardar('Revisar liquidación') }}
         <div id="eco-previa" aria-live="polite"></div>
         <button type="button" class="boton-principal oculto" id="eco-confirmar">Confirmar para gestoría</button>

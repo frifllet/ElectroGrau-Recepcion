@@ -67,7 +67,7 @@ function accion(id,funcion){
 const leer=form=>Object.fromEntries(new FormData(form));
 const guardar=(ruta,datos,metodo="POST")=>eco(ruta,metodo,datos);
 const nombreCliente=id=>opcionesEco.clientes.find(c=>c.id===id)?.nombre || "";
-for(const id of ["pref-cliente","trabajos-cliente","mandato-cliente"]){
+for(const id of ["pref-cliente","trabajos-cliente","mandato-cliente","informe-cliente"]){
   const campo=$e(id+"-buscar");
   if(!campo)continue;
   const valor=$e(id), historial=$e(id+"-historial");
@@ -76,7 +76,7 @@ for(const id of ["pref-cliente","trabajos-cliente","mandato-cliente"]){
     historial.classList.add("oculto");
   };
   new SelectorCliente(campo,{
-    obligatorio:id!=="trabajos-cliente",
+    obligatorio:!["trabajos-cliente","informe-cliente"].includes(id),
     registrado:true,
     cambiar:quitar,
     seleccionar:cliente=>{
@@ -103,17 +103,34 @@ async function cargarInforme(){
   ]);
   const cierre=$e("eco-cierre");
   cierre.replaceChildren();
-  for(const [titulo,filas,detalle] of [
-    ["Trabajos pendientes de facturar",dato.pendientes,f=>f.numero+" · "+f.nombre+" · "+dinero(f.total)],
-    ["Liquidaciones preparadas",dato.preparadas,f=>"#"+f.id+" · "+f.nombre+" · "+dinero(f.total)],
-    ["Facturas pendientes de cobro",dato.pendientes_cobro,f=>f.factura+" · "+f.nombre+" · "+dinero(f.saldo)],
-    ["Cobros registrados",dato.cobros,f=>f.fecha+" · "+(f.factura || "Anticipo")+" · "+dinero(f.importe)],
-    ["Gastos del periodo",dato.gastos,f=>f.fecha+" · "+f.proveedor+" · "+dinero(f.total)],
-    ["Gastos pendientes de entregar a gestoría",dato.gastos_gestoria,f=>f.factura+" · "+f.proveedor],
+  for(const [clave,titulo,detalle] of [
+    ["pendientes","Trabajos pendientes de facturar",f=>f.numero+" · "+f.nombre+" · "+dinero(f.total)],
+    ["preparadas","Liquidaciones preparadas",f=>"#"+f.id+" · "+f.nombre+" · "+dinero(f.total)],
+    ["emitidas","Facturas registradas",f=>f.factura+" · "+f.nombre+" · "+dinero(f.total)],
+    ["pendientes_cobro","Facturas pendientes de cobro",f=>f.factura+" · "+f.nombre+" · "+dinero(f.saldo)],
+    ["cobros","Cobros registrados",f=>f.fecha+" · "+(f.factura || "Anticipo")+" · "+dinero(f.importe)],
+    ["gastos","Gastos del periodo",f=>f.fecha+" · "+f.proveedor+" · "+dinero(f.total)],
+    ["gastos_gestoria","Gastos pendientes de entregar a gestoría",f=>f.factura+" · "+f.proveedor],
   ]){
+    const filas=dato[clave];
     const ul=document.createElement("ul");
-    ul.append(...(filas.length ? filas.map(detalle) : ["Sin registros."]).map(t=>textoEco("li",t)));
-    cierre.append(textoEco("h3",titulo),ul);
+    if (!filas.length) ul.append(textoEco("li","Sin registros."));
+    for (const fila of filas) {
+      const li=textoEco("li",detalle(fila));
+      const cobros=botonesEco.find(b=>b.dataset.economia==="cobros");
+      if (clave==="pendientes_cobro" && cobros) {
+        const boton=textoEco("button","Registrar cobro","boton-secundario");
+        boton.type="button";
+        boton.addEventListener("click",()=>{ liquidacionCobroPendiente=fila.id; cobros.click(); });
+        li.append(" ",boton);
+      }
+      ul.append(li);
+    }
+    const enlaces=textoEco("div","","acciones-orden");
+    const filtro=new URLSearchParams(q);
+    filtro.set("seccion",clave);
+    formatos(enlaces,"informe","?"+filtro);
+    cierre.append(textoEco("h3",titulo),enlaces,ul);
   }
   $e("eco-exportar-cierre").replaceChildren();
   formatos($e("eco-exportar-cierre"),"informe","?"+q);
@@ -125,7 +142,9 @@ function lineaEco(datos={}, servicio=datos.catalogo){
   f.className="cuadricula";
   if(datos.material){
     f.dataset.movimiento=datos.material.id;
-    f.append(textoEco("legend","Consumo de inventario · #"+datos.material.id));
+    const coste=datos.material.coste ?? datos.material.precio;
+    f.append(textoEco("legend","Consumo de inventario · #"+datos.material.id+
+      (coste==null ? " · Coste sin determinar" : " · Coste unitario interno: "+coste+" €")));
   }
   if(servicio){
     f.dataset.servicio=servicio.servicio_id;
@@ -169,6 +188,11 @@ async function cargarValoracion(){
   $e("valor-notas").value=v.observaciones || "";
   materialesValoracion=v.materiales || [];
   opciones("valor-material",[["","Seleccionar consumo"],...materialesValoracion.map(m=>[m.id,m.concepto+" · "+m.cantidad])]);
+  const inventario=$e("eco-inventario");
+  if(inventario){
+    inventario.href="/compras-inventario?orden="+orden;
+    inventario.classList.toggle("oculto",v.bloqueada || !opcionesEco.movimientos);
+  }
   for(const e of $e("eco-valor-form").querySelectorAll("#eco-lineas input,#eco-lineas select,#eco-lineas button,#valor-notas,#valor-servicio,#eco-linea,#valor-material,#eco-material,button[type=submit]"))e.disabled=v.bloqueada;
   if(v.total!==undefined)avisoEco(desglose(v)+(v.bloqueada?" · Incluida en una liquidación.":""));
 }
@@ -255,7 +279,7 @@ accion("eco-material",()=>{
   if($e("eco-lineas").querySelector('[data-movimiento="'+m.id+'"]'))throw new Error("Ese consumo ya está en la valoración.");
   const lineas=$e("eco-lineas").querySelectorAll("fieldset");
   if(lineas.length===1 && !lineas[0].querySelector('[name="concepto"]').value.trim())lineas[0].remove();
-  lineaEco({tipo:"material",concepto:m.concepto,cantidad:m.cantidad,precio:m.precio,material:m});
+  lineaEco({tipo:"material",concepto:m.concepto,cantidad:m.cantidad,material:m});
 });
 $e("pref-cliente")?.addEventListener("change",()=>cargarPreferencia().catch(e=>avisoEco(e.message,true)));
 enviar("eco-valor-form",async form=>{
@@ -316,6 +340,9 @@ accion("eco-todos",()=>{for(const c of $e("eco-trabajos").querySelectorAll("inpu
 enviar("eco-liquidacion-form",async ()=>{
   const ordenes=[...$e("eco-trabajos").querySelectorAll("input:checked")].map(c=>Number(c.value));
   const datos={ordenes,periodo:$e("liquidacion-periodo").value};
+  const forma=$e("liquidacion-forma").value,plazo=$e("liquidacion-plazo").value;
+  if(forma)datos.forma=forma;
+  if(plazo!=="")datos.plazo=Number(plazo);
   const {propuesta,token}=await guardar("liquidaciones/previsualizar",datos);
   previaEco={...datos,token};
   const vista=$e("eco-previa");
@@ -351,12 +378,18 @@ async function cargarMovimientos(){
   const datos=id ? await eco("liquidaciones/"+id+"/cobros") : [];
   listaEco("eco-movimientos",datos.map(f=>f.fecha+" · "+dinero(f.importe)+" · "+f.forma+" · "+f.referencia));
 }
+let liquidacionCobroPendiente=null;
 async function cargarCobros(){
   const datos=await eco("cobros?incluir_preparadas=1");
   const etiqueta = f => (f.factura || "Liquidación "+f.id)+" · "+f.nombre;
   listaEco("eco-saldos",datos.map(f=>etiqueta(f)+" · "+f.estado+" · Cobrado "+dinero(f.cobrado)+
     " · Saldo "+dinero(f.saldo)+(f.vence ? " · Vence "+f.vence : "")));
   opciones("cobro-liquidacion",datos.map(f=>[f.id,etiqueta(f)]));
+  if (liquidacionCobroPendiente && datos.some(f=>f.id===liquidacionCobroPendiente)) {
+    $e("cobro-liquidacion").value=liquidacionCobroPendiente;
+    $e("cobro-importe").focus();
+  }
+  liquidacionCobroPendiente=null;
   await cargarMovimientos();
 }
 $e("cobro-liquidacion")?.addEventListener("change",()=>cargarMovimientos().catch(e=>avisoEco(e.message,true)));
@@ -485,6 +518,7 @@ for(const boton of botonesEco)boton.addEventListener("click",()=>{
 async function iniciarEconomia(){
   opcionesEco=await eco("opciones");
   for(const id of ["informe-tipo","trabajos-tipo"])opciones(id,tiposCliente);
+  opciones("liquidacion-forma",[["","Usar la habitual"],...opcionesEco.formas.map(f=>[f,f])]);
   for(const id of ["pref-forma","cobro-forma"])opciones(id,opcionesEco.formas.map(f=>[f,f]));
   opciones("valor-orden",opcionesEco.ordenes.map(o=>[o.id,o.numero+" · "+nombreCliente(o.cliente_id)]));
   for(const id of ["informe-mes","liquidacion-periodo"])if($e(id))$e(id).value=hoyEco.slice(0,7);

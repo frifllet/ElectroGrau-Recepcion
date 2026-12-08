@@ -192,6 +192,13 @@ def _propuesta(db, datos):
     cliente=dict(db.execute("SELECT nombre,nif,domicilio,cp,localidad,provincia FROM clientes WHERE id=?",(cliente_id,)).fetchone())
     preferencia=db.execute("SELECT modo,forma,plazo FROM eco_preferencias WHERE cliente_id=?",(cliente_id,)).fetchone()
     preferencia=dict(preferencia) if preferencia else {"modo":"individual","forma":"Transferencia","plazo":0}
+    if "forma" in datos:
+        preferencia["forma"]=forma(datos["forma"])
+    if "plazo" in datos:
+        plazo=datos["plazo"]
+        if type(plazo) is not int or not 0<=plazo<=365:
+            raise ValueError("Indica un plazo excepcional entre 0 y 365 días.")
+        preferencia["plazo"]=plazo
     if preferencia["modo"]=="individual" and len(trabajos)>1:
         raise ValueError("Este cliente utiliza facturación individual.")
     for orden in trabajos:
@@ -266,7 +273,9 @@ def configurar(app, conexion):
         with closing(conexion()) as db:
             clientes=[dict(c) for c in db.execute("SELECT id,nombre,tipo FROM clientes ORDER BY nombre,id")]
             ordenes=[dict(o) for o in db.execute("SELECT id,numero,cliente_id,estado FROM ordenes ORDER BY id DESC")]
-        return jsonify(clientes=clientes,ordenes=ordenes,formas=FORMAS,tipos=TIPOS,permisos=sorted(g.economia))
+            movimientos="inventario_movimientos" in compras.acceso(db,g.usuario)
+        return jsonify(clientes=clientes,ordenes=ordenes,formas=FORMAS,tipos=TIPOS,
+                       permisos=sorted(g.economia),movimientos=movimientos)
 
     def tipo_orden(db,id_):
         return db.execute("SELECT c.tipo FROM ordenes o JOIN clientes c ON c.id=o.cliente_id WHERE o.id=?",(id_,)).fetchone()
@@ -536,24 +545,41 @@ def configurar(app, conexion):
     def resumen(db):
         q=request.args
         inicio,fin=periodo_mes(q.get("mes",date.today().strftime("%Y-%m")))
+        if q.get("ejercicio"):
+            ejercicio = int(q["ejercicio"])
+            inicio,fin=date(ejercicio,1,1).isoformat(),date(ejercicio,12,31).isoformat()
+        if q.get("semana"):
+            if not re.fullmatch(r"[0-9]{4}-W[0-9]{2}",q["semana"]):
+                raise ValueError("Indica la semana en formato AAAA-WNN.")
+            ejercicio,semana=map(int,q["semana"].split("-W"))
+            lunes=date.fromisocalendar(ejercicio,semana,1)
+            inicio,fin=lunes.isoformat(),(lunes+timedelta(days=6)).isoformat()
         inicio=fecha_iso(q["desde"]) if q.get("desde") else inicio
         fin=fecha_iso(q["hasta"]) if q.get("hasta") else fin
         if inicio>fin:
             raise ValueError("El inicio debe ser anterior al fin.")
         tipo=q.get("tipo")
-        pendientes=[o for o in _pendientes(db) if inicio<=o["fecha"]<=fin and (not tipo or tipo==o["tipo"])]
-        liquidadas=[l for l in _facturas(db,fin) if not tipo or tipo==l["tipo"]]
+        cliente=q.get("cliente",type=int)
+        if q.get("cliente") and not cliente:
+            raise ValueError("Selecciona un cliente válido.")
+        pendientes=[o for o in _pendientes(db) if (q.get("anteriores")=="1" or inicio<=o["fecha"]) and o["fecha"]<=fin
+                    and (not tipo or tipo==o["tipo"]) and (not cliente or cliente==o["cliente_id"])]
+        if q.get("valoracion") in {"valorado","sin_valorar"}:
+            pendientes=[o for o in pendientes if (o["total"] is not None)==(q["valoracion"]=="valorado")]
+        liquidadas=[l for l in _facturas(db,fin) if (not tipo or tipo==l["tipo"]) and (not cliente or cliente==l["cliente_id"])]
         preparadas=[l for l in liquidadas if (not l["factura"] or l["fecha_factura"]>fin) and inicio<=l["preparada"]<=fin]
+        emitidas=[l for l in liquidadas if l["factura"] and inicio<=l["fecha_factura"]<=fin]
         pendientes_cobro=[l for l in liquidadas if l["factura"] and l["saldo"]>0 and l["fecha_factura"]<=fin]
-        cobros_mes=[dict(f) for f in db.execute("""SELECT p.fecha,p.importe,p.forma,l.factura FROM eco_cobros p
+        cobros_mes=[dict(f) for f in db.execute("""SELECT p.fecha,p.importe,p.forma,l.factura,l.cliente_id,c.nombre FROM eco_cobros p
                    JOIN eco_liquidaciones l ON l.id=p.liquidacion_id JOIN clientes c ON c.id=l.cliente_id
-                   WHERE p.fecha BETWEEN ? AND ? AND (? IS NULL OR ?='' OR c.tipo=?) ORDER BY p.fecha,p.id""",
-                   (inicio,fin,tipo,tipo,tipo))]
+                   WHERE p.fecha BETWEEN ? AND ? AND (? IS NULL OR ?='' OR c.tipo=?)
+                   AND (? IS NULL OR c.id=?) ORDER BY p.fecha,p.id""",
+                   (inicio,fin,tipo,tipo,tipo,cliente,cliente))]
         gastos_mes=[dict(f) for f in db.execute("""SELECT id,fecha,proveedor,factura,concepto,categoria,base,iva,total,pagado,gestoria
                                       FROM eco_gastos WHERE fecha BETWEEN ? AND ? ORDER BY fecha,id""",(inicio,fin))]
         totales=lambda filas:{k:sum(f[k] or 0 for f in filas) for k in ("base","iva","total")}
         return dict(desde=inicio,hasta=fin,pendientes=pendientes,preparadas=preparadas,
-                    pendientes_cobro=pendientes_cobro,cobros=cobros_mes,gastos=gastos_mes,
+                    emitidas=emitidas,pendientes_cobro=pendientes_cobro,cobros=cobros_mes,gastos=gastos_mes,
                     gastos_gestoria=[f for f in gastos_mes if not f["gestoria"]],
                     por_facturar=totales(pendientes),por_cobrar=sum(f["saldo"] for f in pendientes_cobro),
                     cobrado=sum(p["importe"] for p in cobros_mes),total_gastos=totales(gastos_mes))
@@ -567,15 +593,30 @@ def configurar(app, conexion):
     def informe_exportar(formato):
         with closing(conexion()) as db:
             datos=resumen(db)
-        filas=[["Categoría","Fecha","Referencia","Detalle","Base","IVA","Total o saldo"]]
-        for clave,titulo in (("pendientes","Pendiente facturar"),("preparadas","Preparada para gestoría"),
-                             ("pendientes_cobro","Pendiente cobro"),("cobros","Cobro"),("gastos","Gasto")):
+            fiscales={fila["id"]:dict(fila) for fila in db.execute("SELECT id,nif,domicilio,cp,localidad,provincia FROM clientes")}
+            instantaneas={fila["id"]:json.loads(fila["datos"])["cliente"] for fila in db.execute(
+                "SELECT id,datos FROM eco_liquidaciones")}
+        filas=[["Categoría","Fecha","Referencia","Detalle","Cliente o proveedor","NIF","Domicilio fiscal","Base","IVA","Total o saldo"]]
+        seccion=request.args.get("seccion")
+        titulos={"pendientes":"Pendiente facturar","preparadas":"Preparada para gestoría",
+                 "emitidas":"Factura registrada","pendientes_cobro":"Pendiente cobro","cobros":"Cobro",
+                 "gastos":"Gasto","gastos_gestoria":"Gasto pendiente de entregar a gestoría"}
+        if seccion and seccion not in titulos:
+            return jsonify(error="Apartado de exportación desconocido."),400
+        apartados=[seccion] if seccion else ["pendientes","preparadas","pendientes_cobro","cobros","gastos"]
+        for clave in apartados:
             for f in datos[clave]:
-                filas.append([titulo,f.get("fecha",f.get("fecha_factura",f.get("preparada",""))),
+                fiscal=(instantaneas.get(f["id"],{}) if clave in {"preparadas","emitidas","pendientes_cobro"}
+                        else fiscales.get(f.get("cliente_id"),{}))
+                filas.append([titulos[clave],f.get("fecha") or f.get("fecha_factura") or f.get("preparada",""),
                     f.get("numero") or f.get("factura") or f.get("id",""),
-                    f.get("concepto") or f.get("nombre") or f.get("forma",""),
-                    euros(f.get("base")),euros(f.get("iva")),euros(f.get("saldo",f.get("total",f.get("importe"))))])
-        return exportacion(formato,"Resumen interno de cierre",filas,[datos["desde"]+" a "+datos["hasta"]])
+                    f.get("concepto") or f.get("forma") or f.get("estado",""),
+                    f.get("nombre") or f.get("proveedor",""),fiscal.get("nif",""),
+                    " ".join(fiscal[k] for k in ("domicilio","cp","localidad","provincia") if fiscal.get(k)),
+                    euros(f.get("base")),euros(f.get("iva")),
+                    euros(f.get("saldo") if clave=="pendientes_cobro" else f.get("total",f.get("importe")))])
+        return exportacion(formato,titulos.get(seccion,"Resumen interno de cierre"),filas,
+                           [datos["desde"]+" a "+datos["hasta"]],nombre=seccion or "cierre")
 
     @bp.get("/api/economia/liquidaciones/<int:id_>.<formato>")
     def exportar(id_,formato):

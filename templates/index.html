@@ -263,6 +263,23 @@
           <h3>Datos de contacto y fiscales</h3>
           <div id="ficha-contactos" class="ficha-contactos"></div>
           <button type="button" id="ficha-editar" class="boton-secundario">Editar ficha de prueba</button>
+          {% if 'valoracion' in permisos_economicos %}
+          <details id="ficha-condiciones">
+            <summary>Condiciones comerciales</summary>
+            <form id="ficha-condiciones-form">
+              <label for="ficha-facturacion">Facturación</label>
+              <select id="ficha-facturacion" required><option value="individual">Individual</option><option value="mensual">Agrupada mensual</option></select>
+              <label for="ficha-forma-pago">Forma de pago habitual</label>
+              <select id="ficha-forma-pago" required>
+                {% for forma in formas_pago %}<option>{{ forma }}</option>{% endfor %}
+              </select>
+              <label for="ficha-plazo-pago">Plazo en días (0 para pago inmediato)</label>
+              <input id="ficha-plazo-pago" type="number" min="0" max="365" required>
+              <button type="submit" class="boton-principal" id="ficha-condiciones-guardar" disabled>Guardar condiciones</button>
+              <p id="ficha-condiciones-aviso" role="status"></p>
+            </form>
+          </details>
+          {% endif %}
         </div>
         <div class="ficha-historial">
           <div class="fila-titulo"><h3>Historial de trabajos</h3><span id="ficha-cantidad" class="contador">0 órdenes</span></div>
@@ -573,7 +590,7 @@
   </main>
 
   <script src="{{ url_for('static', filename='js/clientes.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=140"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=141"></script>
   <script src="{{ url_for('static', filename='js/laboratorio.js') }}?v=7"></script>
 </body>
 </html>

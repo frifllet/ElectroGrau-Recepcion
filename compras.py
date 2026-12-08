@@ -256,8 +256,10 @@ def material_para_valoracion(db, orden):
     for r in db.execute("""SELECT mv.id,m.nombre,mv.cantidad,mv.coste FROM cmp_movimientos mv
                             JOIN cmp_materiales m ON m.id=mv.material_id
                             WHERE mv.orden_id=? AND mv.tipo='Salida' ORDER BY mv.id""",(orden,)):
+        coste = economia.euros(r["coste"]) or None
+        # Los clientes anteriores leen este coste histórico mediante la clave 'precio'.
         resultado.append(dict(id=r["id"],concepto=r["nombre"],cantidad=str(Decimal(-r["cantidad"])/1000),
-                              precio=economia.euros(r["coste"]) or None))
+                              coste=coste,precio=coste))
     return resultado
 
 
