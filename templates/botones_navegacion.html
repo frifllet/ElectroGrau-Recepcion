@@ -1,0 +1,15 @@
+{% macro icono(inicio) -%}
+<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="{{ 'M3 11l9-8 9 8v10h-6v-6H9v6H3z' if inicio else 'M20 12H4m7-7-7 7 7 7' }}"/>
+</svg>
+{%- endmacro %}
+{% macro botones(atras=none, local=false) -%}
+<nav class="controles-navegacion" aria-label="Navegación de la pantalla"{% if local %} id="navegacion-pantalla" hidden{% endif %}>
+  <a class="navegacion-boton navegacion-inicio" href="{{ url_for('inicio') }}"{% if local %} id="navegacion-inicio"{% endif %}>{{ icono(true) }} Inicio</a>
+  {% if local %}
+  <button class="navegacion-boton navegacion-atras" type="button" id="navegacion-atras">{{ icono(false) }} Atrás</button>
+  {% elif atras %}
+  <a class="navegacion-boton navegacion-atras" href="{{ atras }}">{{ icono(false) }} Atrás</a>
+  {% endif %}
+</nav>
+{%- endmacro %}

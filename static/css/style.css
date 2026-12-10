@@ -341,8 +341,21 @@ select,input:is([type=date],[type=time],[type=datetime-local],[type=month],[type
 .agenda-cita-compacta summary[data-estado=Programada]{border-inline-start:3px solid #ff6262}
 .agenda-cita-compacta summary[data-estado=Confirmada]{border-inline-start:3px solid #ffab55}
 .agenda-cita-compacta summary[data-estado=Completada]{border-inline-start:3px solid #65da89}
-.agenda-cuadrante:has(details[open]) .agenda-celda:has(details[open]){grid-column:1/-1}
+.agenda-mensual .agenda-celda:has(details[open]){grid-column:1/-1}
+.agenda-semanal{grid-template-columns:repeat(6,minmax(0,1fr));gap:7px}
+.agenda-semanal .agenda-celda{min-height:clamp(230px,48vh,540px)}
+.agenda-semanal .agenda-cita-compacta{font-size:.875rem}
+.agenda-semanal summary{min-height:84px;padding:8px;line-height:1.35}
+.agenda-cita-datos{display:grid;gap:4px;margin-top:3px}
+.agenda-cita-datos time{font-weight:750;color:var(--lima)}
+.agenda-semanal .agenda-cita-compacta[open] .orden{padding:8px}
+.agenda-semanal .acciones-orden{display:grid;gap:6px}
+.agenda-semanal .acciones-orden button{width:100%;margin:0;padding:7px;overflow-wrap:anywhere}
 @media(max-width:950px){#agenda .agenda-layout{grid-template-columns:1fr}}
+@media(min-width:951px) and (max-width:1180px){
+  #agenda.agenda-vista-semanal .agenda-layout{grid-template-columns:minmax(0,205px) minmax(0,1fr)}
+  #agenda.agenda-vista-semanal{padding:16px}
+}
 @media(max-width:520px){.agenda-semanal{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .agenda-navegacion{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:12px 0 8px}
 .agenda-navegacion h3{margin:0;text-align:center;text-transform:capitalize}

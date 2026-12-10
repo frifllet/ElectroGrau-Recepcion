@@ -38,7 +38,7 @@ async function pedir(url, metodo = "GET", contenido) {
     headers["Content-Type"]="application/json";
     headers["X-CSRF-Token"]=document.querySelector('meta[name="csrf-token"]').content;
   }
-  const respuesta=await fetch(url,{method:metodo,headers,cache:"no-store",
+  const respuesta=await (window.EG?.peticion || fetch)(url,{method:metodo,headers,cache:"no-store",
                                    body:contenido ? JSON.stringify(contenido) : undefined});
   if (respuesta.status === 401) location.replace("/acceso");
   const datos=await respuesta.json().catch(()=>({}));
@@ -231,18 +231,22 @@ function gestionarFormulario(id, guardar) {
     e.preventDefault();
     const formulario=e.currentTarget;
     const boton=formulario.querySelector('button[type="submit"]');
+    if (boton.disabled || window.EG && !EG.comenzar(formulario)) return;
+    let guardado=false;
     const datos=Object.fromEntries(new FormData(formulario));
     for (const campo of formulario.querySelectorAll('input[type="password"]')) campo.value="";
     boton.disabled=true;
     aviso("Operación en curso…");
     try {
-      await guardar(datos);
+      guardado=(await guardar(datos))!==false;
+      if(!guardado)return;
       aviso("Operación completada.");
       await cargar();
     } catch (error) {
       aviso(error.message,true);
     } finally {
       boton.disabled=false;
+      window.EG?.terminar(formulario,guardado);
     }
   });
 }
@@ -256,6 +260,8 @@ elemento("admin-usuario").addEventListener("change",e=>{
 gestionarFormulario("admin-usuario-form",async datos=>{
   const {usuario,accion,...campos}=datos;
   const estado=accion==="activar" || accion==="desactivar";
+  if (["desactivar","revocar"].includes(accion) &&
+      !window.confirm(accion==="desactivar" ? "¿Desactivar esta cuenta y cerrar sus sesiones?" : "¿Cerrar las sesiones de esta cuenta?")) return false;
   await pedir("/api/admin/usuarios"+(usuario ? "/"+usuario : ""),"POST",
     {...campos,accion:estado ? "cuenta" : accion,activo:accion==="activar"});
   cerrarEditorUsuario();

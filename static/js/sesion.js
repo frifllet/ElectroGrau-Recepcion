@@ -6,6 +6,7 @@
   if(!(segundos>0) || !csrf)return;
   let ultima=Date.now(), ultimoEnvio=ultima;
   const bloquear=()=>{
+    window.EG?.omitirSalida();
     document.body.style.visibility="hidden";
     location.replace("/acceso");
   };

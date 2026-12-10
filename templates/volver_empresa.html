@@ -1,4 +1,3 @@
-<nav class="acciones-orden retorno-empresa" aria-label="Volver">
-  <a class="boton-secundario" href="{{ url_for('control_empresa') }}">← Control de empresa</a>
-  <a class="boton-texto" href="{{ url_for('inicio') }}">Inicio</a>
-</nav>
+{% from "botones_navegacion.html" import botones %}
+{% set orden = request.args.get('orden', type=int) %}
+{{ botones(url_for('inicio', orden=orden) if orden and request.endpoint in ('economia.portada', 'compras.portada', 'facturacion.portada') else url_for('control_empresa')) }}

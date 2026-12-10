@@ -1,0 +1,11 @@
+<dialog id="dialogo-cambios" class="dialogo-global" aria-labelledby="dialogo-cambios-titulo">
+  <h2 id="dialogo-cambios-titulo">Cambios sin guardar</h2>
+  <p>Guarda los cambios antes de salir o descártalos.</p>
+  <form method="dialog" class="acciones-orden">
+    <button class="boton-principal" value="guardar">Guardar y continuar</button>
+    <button class="boton-secundario" value="seguir" autofocus>Seguir editando</button>
+    <button class="boton-secundario" value="descartar">Descartar cambios y salir</button>
+  </form>
+</dialog>
+<p id="aviso-global" class="aviso-global" role="status" hidden></p>
+<script defer src="{{ url_for('static', filename='js/navegacion.js') }}?v=3"></script>

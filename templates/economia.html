@@ -8,8 +8,10 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=139">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/catalogo.css') }}?v=1">
   <script defer src="{{ url_for('static', filename='js/clientes.js') }}?v=1"></script>
-  <script type="module" src="{{ url_for('static', filename='js/economia.js') }}?v=12"></script>
-  <script defer src="{{ url_for('static', filename='js/sesion.js') }}?v=1"></script>
+  <script type="module" src="{{ url_for('static', filename='js/economia.js') }}?v=13"></script>
+  <script defer src="{{ url_for('static', filename='js/sesion.js') }}?v=2"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/navegacion.css') }}?v=5">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/formularios.css') }}?v=1">
 </head>
 <body data-inactividad="{{ plazo_sesion }}">
 {% macro campo(id,rotulo,tipo='text',requerido=true) %}
@@ -28,9 +30,6 @@
 <main class="contenedor">
   <div class="panel panel-economia">
     <header class="fila-titulo"><h1>Gestión económica</h1>{% include "volver_empresa.html" %}</header>
-    {% if request.args.get('orden', type=int) and 'valoracion' in g.economia %}
-    <p><a class="boton-secundario" href="{{ url_for('inicio', orden=request.args.get('orden', type=int)) }}">← Volver a la orden de trabajo</a></p>
-    {% endif %}
     <nav class="acciones-orden" aria-label="Apartados económicos">
       {% if usuario.perfil == 'administrador' %}<a class="boton-secundario" href="{{ url_for('facturacion.portada') }}">Facturación de prueba</a>{% endif %}
       {% for id, nombre in [('informes','Panel y cierre'),('valoracion','Valoración y clientes'),('liquidaciones','Trabajos y gestoría'),('cobros','Cobros'),('gastos','Facturas recibidas y gastos'),('banco','Domiciliaciones bancarias')] %}
@@ -41,16 +40,16 @@
     {% if 'informes' in g.economia %}
     <section id="eco-informes" class="oculto">
       <h2>Panel y cierre mensual</h2>
-      <form id="eco-filtro-informe"><div class="cuadricula">
-        <div>{{ campo('informe-mes','Mes','month') }}</div><div>{{ selector('informe-tipo','Tipo de cliente') }}</div>
-        <div>{{ campo('informe-ejercicio','Ejercicio completo','number',false) }}</div>
-        <div><label for="informe-semana">Semana (AAAA-WNN)</label><input id="informe-semana" name="semana" type="week" pattern="[0-9]{4}-W[0-9]{2}"></div>
-        <div>{{ cliente('informe-cliente','Cliente') }}</div>
-        <div><label for="informe-valoracion">Estado de valoración</label><select id="informe-valoracion" name="valoracion"><option value="">Todos</option><option value="valorado">Valorados</option><option value="sin_valorar">Sin valorar</option></select></div>
-        <div><label for="informe-estado-cobro">Estado de cobro</label><select id="informe-estado-cobro" name="estado_cobro"><option value="">Todos</option><option value="pendiente">Sin cobros</option><option value="parcial">Cobro parcial</option><option value="cobrado">Cobrada</option></select></div>
-        <div><label for="informe-estado-gasto">Estado de pago del gasto</label><select id="informe-estado-gasto" name="pagado"><option value="">Todos</option><option value="0">Pendiente</option><option value="1">Pagado</option></select></div>
-        <div><label for="informe-estado-gestoria">Entrega del gasto a gestoría</label><select id="informe-estado-gestoria" name="gestoria"><option value="">Todas</option><option value="0">Sin entregar</option><option value="1">Entregado</option></select></div>
-        <div>{{ campo('informe-desde','Desde','date',false) }}</div><div>{{ campo('informe-hasta','Hasta','date',false) }}</div>
+      <form id="eco-filtro-informe"><div class="cuadricula filtros-adaptables">
+        <div class="campo">{{ campo('informe-mes','Mes','month') }}</div><div class="campo">{{ selector('informe-tipo','Tipo de cliente') }}</div>
+        <div class="campo">{{ campo('informe-ejercicio','Ejercicio completo','number',false) }}</div>
+        <div class="campo"><label for="informe-semana">Semana (AAAA-WNN)</label><input id="informe-semana" name="semana" type="week" pattern="[0-9]{4}-W[0-9]{2}"></div>
+        <div class="campo">{{ cliente('informe-cliente','Cliente') }}</div>
+        <div class="campo"><label for="informe-valoracion">Estado de valoración</label><select id="informe-valoracion" name="valoracion"><option value="">Todos</option><option value="valorado">Valorados</option><option value="sin_valorar">Sin valorar</option></select></div>
+        <div class="campo"><label for="informe-estado-cobro">Estado de cobro</label><select id="informe-estado-cobro" name="estado_cobro"><option value="">Todos</option><option value="pendiente">Sin cobros</option><option value="parcial">Cobro parcial</option><option value="cobrado">Cobrada</option></select></div>
+        <div class="campo"><label for="informe-estado-gasto">Estado de pago del gasto</label><select id="informe-estado-gasto" name="pagado"><option value="">Todos</option><option value="0">Pendiente</option><option value="1">Pagado</option></select></div>
+        <div class="campo"><label for="informe-estado-gestoria">Entrega del gasto a gestoría</label><select id="informe-estado-gestoria" name="gestoria"><option value="">Todas</option><option value="0">Sin entregar</option><option value="1">Entregado</option></select></div>
+        <div class="campo">{{ campo('informe-desde','Desde','date',false) }}</div><div class="campo">{{ campo('informe-hasta','Hasta','date',false) }}</div>
       </div><label><input type="checkbox" name="anteriores" value="1"> Incluir trabajos pendientes de periodos anteriores</label>{{ guardar('Consultar') }}</form>
       <div class="acciones-orden" id="eco-exportar-cierre"></div>
       <ul id="eco-resumen"></ul><div id="eco-cierre"></div>
@@ -61,7 +60,7 @@
       <h2>Valoración de trabajos</h2>
       {% include "formulario_valoracion.html" %}
       <h3>Preferencias de facturación por cliente</h3>
-      <form id="eco-preferencias">
+      <form id="eco-preferencias" data-guardar-cambios>
         {{ cliente('pref-cliente','Cliente') }}
         <label for="pref-modo">Facturación</label><select id="pref-modo" name="modo"><option value="individual">Individual</option><option value="mensual">Agrupada mensual</option></select>
         {{ selector('pref-forma','Forma de pago habitual') }}
@@ -92,7 +91,7 @@
       </form>
       <h3>Liquidaciones y facturas de gestoría</h3>
       <div id="eco-lista-liquidaciones"></div>
-      <form id="eco-factura">
+      <form id="eco-factura" data-guardar-cambios>
         {{ selector('factura-liquidacion','Liquidación') }}{{ campo('factura-factura','Número de factura de gestoría') }}
         {{ campo('factura-fecha','Fecha de la factura','date') }}
         <label for="factura-documento">PDF de la factura</label><input id="factura-documento" name="documento" type="file" accept=".pdf,application/pdf">
@@ -103,7 +102,7 @@
     {% if 'cobros' in g.economia %}
     <section id="eco-cobros" class="oculto">
       <h2>Cobros</h2><ul id="eco-saldos"></ul>
-      <form id="eco-cobro">
+      <form id="eco-cobro" data-guardar-cambios>
         {{ selector('cobro-liquidacion','Factura o liquidación preparada') }}{{ campo('cobro-fecha','Fecha','date') }}
         {{ campo('cobro-importe','Importe en euros') }}{{ selector('cobro-forma','Forma de pago') }}
         {{ campo('cobro-referencia','Referencia','text',false) }}
@@ -126,7 +125,7 @@
         {% endif %}
         <button type="button" class="boton-secundario" id="eco-editar-estado-gasto">Actualizar estado</button>
       </div>
-      <form id="eco-gasto" hidden><div class="cuadricula">
+      <form id="eco-gasto" data-guardar-cambios hidden><div class="cuadricula">
         <div>{{ campo('gasto-proveedor','Proveedor') }}</div><div>{{ campo('gasto-factura','Factura') }}</div>
         <div>{{ campo('gasto-fecha','Fecha','date') }}</div><div>{{ campo('gasto-categoria','Categoría') }}</div>
         <div>{{ campo('gasto-base','Base imponible en euros') }}</div><div>{{ campo('gasto-iva','IVA en euros') }}</div>
@@ -134,7 +133,7 @@
       <label for="gasto-documento">PDF del proveedor</label><input id="gasto-documento" name="documento" type="file" accept=".pdf,application/pdf">
       <label><input name="pagado" type="checkbox" value="true"> Pagado</label><label><input name="gestoria" type="checkbox" value="true"> Entregado a gestoría</label>
       {{ guardar('Registrar gasto') }}<button type="button" class="boton-secundario" data-cerrar-gasto>Cancelar</button></form>
-      <form id="eco-gasto-estado" hidden>
+      <form id="eco-gasto-estado" data-guardar-cambios hidden>
         <h3>Actualizar estado del gasto</h3>{{ selector('estado-gasto','Gasto') }}
         <label><input name="pagado" type="checkbox"> Pagado</label><label><input name="gestoria" type="checkbox"> Entregado a gestoría</label>
         {{ guardar('Guardar estado') }}<button type="button" class="boton-secundario" data-cerrar-gasto>Cancelar</button>
@@ -146,19 +145,19 @@
       <h2>Domiciliaciones bancarias</h2>
       <p class="secundario">Un mandato es la autorización del cliente para domiciliar un cobro. Una propuesta es una selección interna de facturas. Los envíos y archivos bancarios reales están desactivados.</p>
       <ul id="eco-lista-mandatos"></ul>
-      <form id="eco-mandato">
+      <form id="eco-mandato" data-guardar-cambios>
         {{ cliente('mandato-cliente','Cliente') }}{{ campo('mandato-referencia','Referencia de mandato') }}
         {{ campo('mandato-firma','Fecha de firma','date') }}
         <label for="mandato-iban">IBAN</label><input id="mandato-iban" name="iban" autocomplete="off" type="password" required>
         <label for="mandato-esquema">Esquema</label><select id="mandato-esquema" name="esquema"><option>CORE</option><option>B2B</option></select>
         {{ guardar('Guardar mandato') }}
       </form>
-      <form id="eco-mandato-estado">{{ selector('cambio-mandato','Mandato') }}
+      <form id="eco-mandato-estado" data-guardar-cambios>{{ selector('cambio-mandato','Mandato') }}
         <label for="cambio-estado">Estado</label><select id="cambio-estado" name="estado"><option>Activo</option><option>Revocado</option></select>
         {{ guardar('Cambiar estado') }}
       </form>
       <h3>Preparar propuesta de remesa</h3>
-      <form id="eco-remesa">{{ campo('remesa-fecha','Fecha prevista','date') }}
+      <form id="eco-remesa" data-guardar-cambios>{{ campo('remesa-fecha','Fecha prevista','date') }}
         {{ selector('remesa-liquidacion','Factura domiciliada') }}{{ selector('remesa-mandato','Mandato') }}
         <button type="button" id="eco-remesa-agregar" class="boton-secundario">Añadir a la propuesta</button>
         <ul id="eco-remesa-lineas"></ul>{{ guardar('Revisar propuesta interna') }}
@@ -167,5 +166,6 @@
     {% endif %}
   </div>
 </main>
+  {% include "navegacion_global.html" %}
 </body>
 </html>

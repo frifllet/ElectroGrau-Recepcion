@@ -1,4 +1,4 @@
-      <form id="eco-valor-form">
+      <form id="eco-valor-form" data-guardar-cambios>
         {% if valoracion_integrada %}<input type="hidden" id="valor-orden" name="orden">
         {% else %}<label for="valor-orden">Orden de trabajo</label><select id="valor-orden" name="orden" required></select>{% endif %}
         <button type="button" class="boton-secundario" id="eco-orden-cargar">Cargar valoración</button>

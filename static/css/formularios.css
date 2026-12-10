@@ -1,0 +1,139 @@
+/* Contrato común de los formularios. Las columnas ceden según el ancho real del contenedor. */
+:root {--separacion-campos:14px;--ancho-campo:16rem}
+
+:is(.cuadricula,.formulario-adaptable) {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%,max(var(--ancho-campo),(100% - var(--separacion-campos)) / 2)),1fr));
+  gap:var(--separacion-campos);
+  align-items:start;
+}
+:is(.cuadricula,.formulario-adaptable) > * {min-width:0;min-inline-size:0}
+:is(.cuadricula,.formulario-adaptable) > :is(label,.campo) {margin:0}
+:is(.cuadricula,.formulario-adaptable) > .campo-ancho {grid-column:1/-1}
+:is(.cuadricula,.formulario-adaptable) > :is(label,.campo) > label:first-child {margin-top:0}
+:is(.cuadricula,.formulario-adaptable) > label > :is(input:not([type=checkbox],[type=radio]),select,textarea) {margin-block-start:6px}
+:is(form,fieldset,.selector-cliente,.ficha-layout > *,.modulo-interno-grid > *) {min-width:0;min-inline-size:0}
+:is(form,fieldset,.selector-cliente) {max-inline-size:100%}
+:is(label,legend,.resultado,.selector-cliente-lista button) {overflow-wrap:anywhere}
+
+/* width y box-sizing explícitos también para los controles reemplazados de WebKit. */
+:is(input:not([type=checkbox],[type=radio],[type=hidden]),select,textarea) {
+  box-sizing:border-box;
+  min-width:0;
+  min-inline-size:0;
+  width:100%;
+  max-width:100%;
+  max-inline-size:100%;
+}
+textarea {resize:vertical}
+input:is([type=date],[type=time],[type=datetime-local],[type=month],[type=week]) {
+  display:block;
+  inline-size:100%;
+  min-block-size:44px;
+  padding-inline:10px;
+}
+input::-webkit-date-and-time-value {min-width:0;min-inline-size:0;text-align:start}
+input::-webkit-datetime-edit {min-width:0;min-inline-size:0}
+
+:is(.fila-titulo,.acciones-orden,.ficha-accesos) {flex-wrap:wrap}
+:is(.fila-titulo,.acciones-orden,.ficha-accesos,.agenda-layout) > * {min-inline-size:0}
+:is(.fila-titulo,.acciones-orden,.ficha-accesos) :is(button,a) {max-inline-size:100%;white-space:normal;overflow-wrap:anywhere}
+dialog:not(.lab-visor) {max-inline-size:calc(100% - 24px);max-block-size:calc(100dvh - 24px);overflow:auto}
+:is(.compra-tabla-wrap,.dir-tabla-wrap) {min-width:0;max-width:100%;overflow-x:auto}
+:is(.compra-tabla,.dir-tabla) :is(td,th,button,a) {white-space:normal;overflow-wrap:anywhere}
+:is(.compra-tabla,.dir-tabla) :is(td,th) {vertical-align:top}
+.compra-indicadores,.dir-indicadores {grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}
+
+.filtros-adaptables {--ancho-campo:19rem}
+:is(.cuadricula,.formulario-adaptable) > [hidden] {display:none!important}
+@media (max-width:1100px), (pointer:coarse) {
+  .filtros-adaptables {grid-template-columns:minmax(0,1fr)}
+}
+@media (pointer:coarse) {
+  :is(input:not([type=checkbox],[type=radio],[type=hidden]),select,textarea) {font-size:16px}
+}
+
+#prueba-filtros .prueba-periodo {
+  --ancho-campo:15rem;
+  max-inline-size:34rem;
+  margin-block-end:var(--separacion-campos);
+}
+#admin-filtros input[type=date] {max-inline-size:16rem}
+
+/* La fecha nativa queda dentro de la pista estrecha del calendario. */
+#agenda-fecha {
+  -webkit-appearance:none;
+  appearance:none;
+  max-width:100%;
+  margin-inline:0;
+  padding-inline:8px;
+}
+#agenda-fecha::-webkit-date-and-time-value {
+  margin:0;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+#agenda-fecha::-webkit-datetime-edit {padding:0}
+
+#agenda .agenda-navegacion {
+  display:grid;
+  container-type:inline-size;
+  grid-template-columns:clamp(22px,12%,34px) minmax(0,1fr) clamp(22px,12%,34px);
+  gap:3px;
+}
+#agenda .agenda-navegacion h3 {
+  min-width:0;
+  font-size:clamp(11px,7cqi,17px);
+  white-space:nowrap;
+  overflow-wrap:normal;
+  word-break:normal;
+}
+#agenda .agenda-navegacion button {
+  width:100%;
+  min-width:0;
+  height:44px;
+  padding:0;
+}
+/* Vista semanal: cada turno comparte una sola fila de Grid en los seis días. */
+#agenda .agenda-turnos-scroll {overflow-x:auto;max-width:100%}
+#agenda .agenda-turnos {
+  grid-template-columns:repeat(6,minmax(96px,1fr));
+  min-width:611px;
+}
+#agenda .agenda-turno-titulo {
+  grid-column:1/-1;
+  margin:0;
+  border:1px solid #536c60;
+  border-radius:6px;
+  padding:8px;
+  background:#243c34;
+  color:#e7f2e7;
+}
+#agenda .agenda-turno-titulo span {
+  display:inline-block;
+  margin-inline-start:.6rem;
+  font-size:.8rem;
+  font-weight:normal;
+}
+#agenda .agenda-turno-celda {
+  display:flex;
+  flex-direction:column;
+  min-height:108px;
+  background:#142923;
+}
+#agenda [data-turno=tarde] {background:#16262c}
+#agenda [data-turno=fuera] {background:#292720}
+#agenda #agenda-turno-tarde {background:#253940}
+#agenda #agenda-turno-fuera {background:#413a26}
+#agenda .agenda-turno-nueva {
+  flex:1;
+  min-height:44px;
+  width:100%;
+  border:1px dashed #536c60;
+  border-radius:5px;
+  padding:4px;
+  color:#d5e4d8;
+  background:transparent;
+}
+#agenda .agenda-turno-nueva:hover,
+#agenda .agenda-turno-nueva:focus-visible {border-color:var(--lima);color:var(--lima)}

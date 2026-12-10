@@ -9,7 +9,9 @@
   <link rel="icon" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=139">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/catalogo.css') }}?v=1">
-  <script defer src="{{ url_for('static', filename='js/catalogo.js') }}?v=2"></script>
+  <script defer src="{{ url_for('static', filename='js/catalogo.js') }}?v=3"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/navegacion.css') }}?v=5">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/formularios.css') }}?v=1">
 </head>
 <body data-editar="{{ 'si' if usuario.perfil == 'administrador' else 'no' }}">
 <main class="contenedor">
@@ -46,7 +48,7 @@
   </section>
 </main>
 <dialog id="catalogo-ficha" aria-labelledby="catalogo-ficha-titulo">
-  <form id="catalogo-form">
+  <form id="catalogo-form" data-guardar-cambios>
     <div class="fila-titulo"><h2 id="catalogo-ficha-titulo">Ficha de servicio</h2><button class="boton-texto" type="button" data-cerrar>Cerrar</button></div>
     <p id="catalogo-ficha-fechas" class="secundario"></p>
     <p id="catalogo-ficha-origen" class="secundario" hidden></p>
@@ -85,5 +87,6 @@
   </form>
 </dialog>
 {% endif %}
+  {% include "navegacion_global.html" %}
 </body>
 </html>

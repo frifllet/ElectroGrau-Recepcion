@@ -29,7 +29,7 @@ import economia
 import facturacion_pruebas
 
 app = Flask(__name__)
-app.config["VERSION"] = "V0.23.2"
+app.config["VERSION"] = "V0.23.4"
 app.json.ensure_ascii = False
 app.config["MAX_CONTENT_LENGTH"] = 8 * 1024 * 1024
 app.config.setdefault("DATABASE", str(Path(__file__).resolve().parent / "instance" / "electrograu_demo.sqlite3"))
@@ -244,10 +244,36 @@ def permisos_portada():
                 modulos_empresa=[modulo[1:] for modulo in modulos if modulo[0]])
 
 
+def accesos_navegacion(usuario, permisos):
+    recepcion = usuario["perfil"] in ("administrador", "recepcion")
+    bloqueos = permisos["bloqueos"]
+    return {
+        "inicio": True,
+        "agenda": recepcion and "bloquear_agenda" not in bloqueos,
+        "recepcion": recepcion and not {"bloquear_recepcion", "bloquear_clientes"} & bloqueos,
+        "gestion": True,
+        "clientes": recepcion and "bloquear_clientes" not in bloqueos,
+        "laboratorio": usuario["perfil"] in ("administrador", "laboratorio") and "bloquear_expedientes" not in bloqueos,
+        "empresa": bool(permisos["modulos_empresa"]),
+    }
+
+
+@app.after_request
+def registrar_error_tecnico(respuesta):
+    if respuesta.status_code >= 500:
+        app.logger.warning("Fallo HTTP %s %s [%s]", request.method,
+                           request.endpoint or "sin_endpoint", respuesta.status_code)
+    return respuesta
+
+
 @app.get("/")
 def inicio():
+    permisos = permisos_portada()
+    vista = request.args.get("vista", "inicio")
+    if not accesos_navegacion(seguridad.usuario_actual(), permisos).get(vista, False):
+        vista = "inicio"
     return render_template("index.html", subestados_proceso=SUBESTADOS_PROCESO,
-                           formas_pago=economia.FORMAS, **permisos_portada())
+                           formas_pago=economia.FORMAS, vista_global=vista, **permisos)
 
 
 @app.get("/control-empresa")
@@ -255,7 +281,40 @@ def control_empresa():
     permisos=permisos_portada()
     if not permisos["modulos_empresa"]:
         return render_template("acceso.html",error="Tu perfil no autoriza el acceso a Control de empresa."),403
-    return render_template("empresa.html",**permisos)
+    turnos = None
+    if seguridad.usuario_actual()["perfil"] == "administrador":
+        with closing(conexion()) as db:
+            turnos = leer_turnos_agenda(db)
+    return render_template("empresa.html", turnos_agenda=turnos, **permisos)
+
+
+TURNOS_AGENDA = {"manana_desde":480, "manana_hasta":840, "tarde_desde":930, "tarde_hasta":1200}
+
+
+def leer_turnos_agenda(db):
+    guardados = dict(db.execute("SELECT clave,valor FROM seg_config WHERE clave LIKE 'agenda_turno_%'").fetchall())
+    return {campo: "{:02d}:{:02d}".format(*divmod(guardados.get("agenda_turno_" + campo, defecto), 60))
+            for campo, defecto in TURNOS_AGENDA.items()}
+
+
+@app.put("/api/agenda/turnos")
+def guardar_turnos_agenda():
+    datos = request.get_json(silent=True)
+    try:
+        if not isinstance(datos, dict):
+            raise ValueError
+        horas = [datetime.strptime(datos[campo], "%H:%M") for campo in TURNOS_AGENDA]
+    except (ValueError, KeyError, TypeError):
+        return jsonify(error="Introduce las cuatro horas en formato de 24 horas."), 400
+    if not horas[0] < horas[1] <= horas[2] < horas[3]:
+        return jsonify(error="Cada turno debe terminar después de empezar y los turnos no pueden solaparse."), 400
+    with closing(conexion()) as db, db:
+        db.executemany("INSERT INTO seg_config(clave,valor) VALUES(?,?) ON CONFLICT(clave) DO UPDATE SET valor=excluded.valor",
+                       [("agenda_turno_" + campo, hora.hour * 60 + hora.minute)
+                        for campo, hora in zip(TURNOS_AGENDA, horas)])
+        db.execute("INSERT INTO seg_auditoria(usuario_id,operacion,recurso) VALUES(?,'modificacion','turnos_agenda')",
+                   (seguridad.actor_actual(),))
+        return jsonify(leer_turnos_agenda(db))
 
 
 @app.get("/api/resumen")
@@ -523,13 +582,15 @@ def insertar_objeto(db, cliente_id, tipo, campos):
         raise ValueError("Tipo de objeto no válido.")
     if not campos["identificador"] and not campos["vin"] and not campos["serie"]:
         raise ValueError("Indica matrícula, VIN, referencia o número de serie.")
-    if tipo == "vehiculo" and campos["identificador"]:
+    if tipo == "vehiculo":
         existentes = db.execute(
-            "SELECT id, identificador FROM objetos WHERE cliente_id=? AND tipo='vehiculo'",
-            (cliente_id,)).fetchall()
-        if any(normalizar(x["identificador"]) == normalizar(campos["identificador"])
-               for x in existentes):
-            raise ValueError("Este cliente ya tiene un vehículo con esa matrícula. Selecciónalo.")
+            "SELECT cliente_id,identificador,vin FROM objetos WHERE tipo='vehiculo'")
+        for existente in existentes:
+            if campos["vin"] and normalizar(existente["vin"]) == normalizar(campos["vin"]):
+                raise ValueError("Ya existe un vehículo con ese VIN. Revisa la ficha antes de registrar otro.")
+            if (existente["cliente_id"] == cliente_id and campos["identificador"] and
+                    normalizar(existente["identificador"]) == normalizar(campos["identificador"])):
+                raise ValueError("Este cliente ya tiene un vehículo con esa matrícula. Selecciónalo.")
     campos = dict(campos)
     campos["cliente_id"] = cliente_id
     campos["tipo"] = tipo
@@ -623,6 +684,17 @@ def alta_orden():
         cliente = db.execute("SELECT * FROM clientes WHERE id=?", (cliente_id,)).fetchone()
         if not cliente:
             return jsonify({"error": "Cliente no encontrado."}), 404
+        if cita_id is None and data.get("comprobar_duplicado") is True and data.get("confirmar_duplicado") is not True:
+            similar = db.execute("""SELECT numero,referencia,objeto_id,descripcion FROM ordenes
+                                    WHERE cliente_id=? AND tipo=? AND estado IN ('Recibido','En proceso')
+                                    ORDER BY id DESC""",(cliente_id,tipo))
+            candidato = next((fila for fila in similar if
+                              (not objeto_id or fila["objeto_id"]==objeto_id) and
+                              (not referencia or normalizar(fila["referencia"])==normalizar(referencia)) and
+                              normalizar(fila["descripcion"])==normalizar(descripcion)),None)
+            if candidato:
+                return jsonify(error=f"Ya existe una orden abierta similar ({candidato['numero']}).",
+                               codigo="orden_posiblemente_duplicada"),409
         if objeto_id:
             item = db.execute(
                 "SELECT * FROM objetos WHERE id=? AND cliente_id=? AND tipo=?",
@@ -633,6 +705,8 @@ def alta_orden():
             # evitando que un texto manual anterior guarde otra matrícula.
             referencia = item["identificador"] or item["vin"] or item["serie"]
         elif nuevo:
+            if not isinstance(nuevo, dict):
+                return jsonify(error="Vehículo o módulo no válido."),400
             campos = datos_objeto(nuevo)
             try:
                 item=equipo_recepcion(db,cliente_id,tipo,campos) if cita_id is not None else None
@@ -974,13 +1048,14 @@ def listar_citas():
         return jsonify({"error": "Fecha no válida."}), 400
     if not 0 <= (fin - inicio).days <= 41:
         return jsonify(error="Selecciona un intervalo de hasta 42 días."), 400
-    with conexion() as db:
+    with closing(conexion()) as db:
         filas = db.execute("""SELECT c.*, (SELECT numero FROM ordenes WHERE id=c.orden_id) AS orden_numero
                               FROM citas c WHERE fecha BETWEEN ? AND ?
                               ORDER BY fecha, CAST(hora AS INTEGER),
                               CAST(substr(hora,instr(hora,':')+1) AS INTEGER), id""",
                            (inicio.isoformat(), fin.isoformat())).fetchall()
-    respuesta = jsonify([{k:x[k] for k in x.keys() if k!="orden_numero" or x[k]} for x in filas])
+        citas = [{k:x[k] for k in x.keys() if k!="orden_numero" or x[k]} for x in filas]
+        respuesta = jsonify(citas=citas, turnos=leer_turnos_agenda(db)) if request.args.get("turnos") == "1" else jsonify(citas)
     respuesta.headers["Cache-Control"] = "no-store"
     return respuesta
 

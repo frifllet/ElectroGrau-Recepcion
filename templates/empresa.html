@@ -8,12 +8,15 @@
   <title>Control de empresa · ElectroGrau Gestión</title>
   <link rel="icon" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=139">
-  <script defer src="{{ url_for('static', filename='js/sesion.js') }}?v=1"></script>
+  <script defer src="{{ url_for('static', filename='js/sesion.js') }}?v=2"></script>
+  {% if turnos_agenda %}<script defer src="{{ url_for('static', filename='js/turnos_agenda.js') }}?v=1"></script>{% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/navegacion.css') }}?v=5">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/formularios.css') }}?v=1">
 </head>
 <body data-inactividad="{{ plazo_sesion }}">
   <header class="cabecera empresa-cabecera">
     <a class="marca" href="{{ url_for('inicio') }}"><img class="logo-real" src="{{ url_for('static', filename='img/logo-electrograu.webp') }}" alt="ElectroGrau Gestión"></a>
-    <a class="boton-secundario enlace-inicio" href="{{ url_for('inicio') }}">← Volver a Inicio</a>
+    {% from "botones_navegacion.html" import botones %}{{ botones() }}
   </header>
   <main class="contenedor pantalla-inicio menu-empresa">
     <h1>Control de empresa</h1>
@@ -28,6 +31,23 @@
       </a>
       {% endfor %}
     </nav>
+    {% if turnos_agenda %}
+    <section class="panel" aria-labelledby="turnos-agenda-titulo">
+      <h2 id="turnos-agenda-titulo">Horarios de la agenda</h2>
+      <p class="secundario">La hora de inicio está incluida en el turno. La de fin marca el comienzo del tiempo fuera de ese turno.</p>
+      <form id="configurar-turnos-agenda" data-guardar-cambios>
+        <div class="cuadricula">
+          {% for campo, nombre in [('manana_desde','Mañana · Desde'),('manana_hasta','Mañana · Hasta'),
+                                   ('tarde_desde','Tarde · Desde'),('tarde_hasta','Tarde · Hasta')] %}
+          <label>{{ nombre }}<input type="time" name="{{ campo }}" value="{{ turnos_agenda[campo] }}" required></label>
+          {% endfor %}
+        </div>
+        <button type="submit" class="boton-principal">Guardar horarios</button>
+        <p id="aviso-turnos-agenda" class="mensaje" role="status"></p>
+      </form>
+    </section>
+    {% endif %}
   </main>
+  {% include "navegacion_global.html" %}
 </body>
 </html>

@@ -7,7 +7,9 @@
   <title>Administración y seguridad · ElectroGrau</title>
   <link rel="icon" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=139">
-  <script defer src="{{ url_for('static', filename='js/administracion.js') }}?v=4"></script>
+  <script defer src="{{ url_for('static', filename='js/administracion.js') }}?v=5"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/navegacion.css') }}?v=5">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/formularios.css') }}?v=2">
 </head>
 <body data-inactividad="{{ plazo_sesion }}">
   <main class="contenedor">
@@ -35,7 +37,7 @@
           <p>Administrador: acceso completo. Recepción: clientes, agenda y trabajos. Laboratorio: trabajos y expedientes técnicos.</p>
           <p>Selecciona una cuenta para gestionar sus permisos adicionales.</p>
         </details>
-        <form id="admin-usuario-form" hidden>
+        <form id="admin-usuario-form" data-guardar-cambios hidden>
           <h3 id="admin-usuario-titulo"></h3>
           <div id="admin-elegir-cuenta">
           <label for="admin-usuario">Cuenta</label>
@@ -52,7 +54,7 @@
           <button type="submit" class="boton-principal">Aplicar</button>
           <button type="button" class="boton-secundario" id="admin-cancelar-usuario">Cancelar</button>
         </form>
-        <form id="admin-permisos-form" hidden>
+        <form id="admin-permisos-form" data-guardar-cambios hidden>
           <h3>Permisos individuales</h3>
           <label for="admin-permisos-usuario">Cuenta operativa</label>
           <select id="admin-permisos-usuario" name="usuario" required></select>
@@ -87,13 +89,13 @@
       <section id="admin-actividad" class="oculto">
         <h2>Registro de actividad</h2>
         <form id="admin-filtros">
-          <div class="cuadricula">
-            <div><label for="admin-filtro-usuario">Usuario</label><input id="admin-filtro-usuario" name="usuario" maxlength="80"></div>
-            <div><label for="admin-filtro-desde">Desde (hora del taller)</label><input id="admin-filtro-desde" name="desde" type="date"></div>
-            <div><label for="admin-filtro-hasta">Hasta (hora del taller)</label><input id="admin-filtro-hasta" name="hasta" type="date"></div>
-            <div><label for="admin-filtro-operacion">Operación</label><input id="admin-filtro-operacion" name="operacion" placeholder="Ej.: modificacion" maxlength="80"></div>
-            <div><label for="admin-filtro-recurso">Apartado del programa</label><input id="admin-filtro-recurso" name="recurso" placeholder="Ej.: citas" maxlength="80"></div>
-            <div><label for="admin-filtro-elemento">Identificador del elemento</label><input id="admin-filtro-elemento" name="elemento" inputmode="numeric" pattern="[0-9]{1,18}"></div>
+          <div class="cuadricula filtros-adaptables">
+            <div class="campo"><label for="admin-filtro-desde">Desde (hora del taller)</label><input id="admin-filtro-desde" name="desde" type="date"></div>
+            <div class="campo"><label for="admin-filtro-hasta">Hasta (hora del taller)</label><input id="admin-filtro-hasta" name="hasta" type="date"></div>
+            <div class="campo"><label for="admin-filtro-usuario">Usuario</label><input id="admin-filtro-usuario" name="usuario" maxlength="80"></div>
+            <div class="campo"><label for="admin-filtro-operacion">Operación</label><input id="admin-filtro-operacion" name="operacion" placeholder="Ej.: modificacion" maxlength="80"></div>
+            <div class="campo"><label for="admin-filtro-recurso">Apartado del programa</label><input id="admin-filtro-recurso" name="recurso" placeholder="Ej.: citas" maxlength="80"></div>
+            <div class="campo"><label for="admin-filtro-elemento">Identificador del elemento</label><input id="admin-filtro-elemento" name="elemento" inputmode="numeric" pattern="[0-9]{1,18}"></div>
           </div>
           <div class="acciones-orden" aria-label="Periodos frecuentes">
             {% for id, nombre in [('hoy','Hoy'),('semana','Esta semana'),('mes','Este mes'),('anterior','Mes anterior'),('personalizado','Periodo personalizado')] %}
@@ -107,7 +109,7 @@
       </section>
       <section id="admin-seguridad" class="oculto">
         <h2>Seguridad</h2>
-        <form id="admin-seguridad-form">
+        <form id="admin-seguridad-form" data-guardar-cambios>
           <label for="admin-plazo">Bloqueo de la aplicación por inactividad (minutos)</label><input id="admin-plazo" name="plazo" type="number" min="5" max="120" required>
           <label for="admin-clave-seguridad">Tu contraseña de administrador</label><input id="admin-clave-seguridad" name="clave_admin" type="password" maxlength="256" autocomplete="current-password" required>
           <button type="submit" class="boton-principal">Guardar</button>
@@ -127,5 +129,6 @@
       </section>
     </div>
   </main>
+  {% include "navegacion_global.html" %}
 </body>
 </html>

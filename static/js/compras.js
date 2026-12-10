@@ -38,7 +38,7 @@ async function api(ruta, metodo="GET", datos) {
   const cabeceras={};
   if(metodo!=="GET")cabeceras["X-CSRF-Token"]=document.querySelector('meta[name="csrf-token"]').content;
   if(datos && !(datos instanceof FormData))cabeceras["Content-Type"]="application/json";
-  const r=await fetch("/api/compras/"+ruta,{method:metodo,headers:cabeceras,cache:"no-store",
+  const r=await (window.EG?.peticion || fetch)("/api/compras/"+ruta,{method:metodo,headers:cabeceras,cache:"no-store",
     body:datos instanceof FormData ? datos : datos ? JSON.stringify(datos) : undefined});
   if(r.status===401)location.replace("/acceso");
   const json=await r.json().catch(()=>({}));
@@ -133,15 +133,17 @@ function leer(contenedor) {
     e.type==="checkbox" ? e.checked : e.dataset.formato==="id" ? Number(e.value)||null : e.value]));
 }
 function formulario(contenido, accion, etiqueta="Guardar") {
-  const f=nodo("form");f.append(contenido);
+  const f=nodo("form");f.dataset.guardarCambios="";f.append(contenido);
   const b=nodo("button",etiqueta,"boton-principal");b.type="submit";f.append(b);
   f.addEventListener("submit",async e=>{
     e.preventDefault();
     if(b.disabled)return;
+    if(window.EG && !EG.comenzar(f))return;
+    let guardado=false;
     b.disabled=true;aviso("cmp-ficha-aviso","");
-    try {await accion(f);}
+    try {guardado=(await accion(f))!==false;}
     catch(error){aviso("cmp-ficha-aviso",error.message,true);}
-    finally{b.disabled=false;}
+    finally{b.disabled=false;window.EG?.terminar(f,guardado);}
   });
   return f;
 }
@@ -465,7 +467,15 @@ async function abrir(a,id_) {
     dialogo.scrollTop=0;
   }catch(e){aviso(dialogo.open ? "cmp-ficha-aviso":"cmp-aviso",e.message,true);}
 }
-$c("cmp-cerrar").addEventListener("click",()=>dialogo.close());
+$c("cmp-cerrar").addEventListener("click",()=>{
+  if(window.EG)EG.proteger(()=>dialogo.close());
+  else dialogo.close();
+});
+dialogo.addEventListener("cancel",e=>{
+  if(!window.EG)return;
+  e.preventDefault();
+  EG.proteger(()=>dialogo.close());
+});
 dialogo.addEventListener("close",()=>{++turnoFicha;});
 api("opciones").then(async d=>{
   config=d;
@@ -473,6 +483,7 @@ api("opciones").then(async d=>{
   const parametros=new URLSearchParams(location.search);
   const facturas=parametros.get("area")==="facturas" && puedeGestionar();
   cambiarArea(ordenVinculada ? "materiales" : facturas ? "facturas" : "panel");
+  for(const boton of nav)boton.disabled=false;
   const factura=Number(parametros.get("factura"));
   if(facturas && Number.isSafeInteger(factura) && factura>0)await abrir("facturas",factura);
   if(facturas && parametros.get("nuevo")==="1")await abrir("facturas");

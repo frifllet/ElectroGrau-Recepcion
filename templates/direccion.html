@@ -7,8 +7,10 @@
   <title>Dirección y estadísticas · ElectroGrau</title>
   <link rel="stylesheet" href="{{ url_for('static',filename='css/style.css') }}?v=139">
   <link rel="stylesheet" href="{{ url_for('static',filename='css/direccion.css') }}?v=1">
-  <script defer src="{{ url_for('static',filename='js/direccion.js') }}?v=2"></script>
-  <script defer src="{{ url_for('static',filename='js/sesion.js') }}?v=1"></script>
+  <script defer src="{{ url_for('static',filename='js/direccion.js') }}?v=3"></script>
+  <script defer src="{{ url_for('static',filename='js/sesion.js') }}?v=2"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/navegacion.css') }}?v=5">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/formularios.css') }}?v=1">
 </head>
 <body data-inactividad="{{ plazo_sesion }}" data-admin="{{ '1' if admin else '0' }}">
 <main class="contenedor">
@@ -34,5 +36,6 @@
     <template id="dir-escenarios">{% for nombre in escenarios %}<option>{{ nombre }}</option>{% endfor %}</template>
   </section>
 </main>
+  {% include "navegacion_global.html" %}
 </body>
 </html>

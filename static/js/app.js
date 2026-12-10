@@ -57,6 +57,7 @@ const csrfSesion = document.querySelector('meta[name="csrf-token"]')?.content;
 function bloquearSesion() {
   if (sesionBloqueada) return;
   sesionBloqueada = true;
+  window.EG?.omitirSalida();
   document.body.style.visibility = "hidden";
   location.replace("/acceso");
 }
@@ -91,7 +92,12 @@ if (plazoSesion > 0) {
   });
 }
 async function solicitar(ruta, opciones) {
-  const respuesta = await peticionSegura(ruta, opciones);
+  let respuesta;
+  try { respuesta = await peticionSegura(ruta, opciones); }
+  catch (error) {
+    if (error instanceof TypeError) throw new Error("No hay conexión con ElectroGrau. Revisa la conexión antes de volver a guardar.");
+    throw error;
+  }
   const datos = await respuesta.json();
   if (!respuesta.ok) {
     const error = new Error(datos.error || "Se ha producido un error.");
@@ -102,15 +108,23 @@ async function solicitar(ruta, opciones) {
   return datos;
 }
 
+let pantallaActual = "inicio-panel";
 function mostrar(id) {
-  if (id !== "ficha-orden" && !el("ficha-orden").classList.contains("oculto") && !permitirAbandonarOrden()) return;
-  if (id !== "agenda" && !el("agenda").classList.contains("oculto") && !permitirAbandonarCita()) return;
-  for (const destino of ["inicio-panel", "formulario", "consultas", "estado", "agenda", "ficha-cliente", "orden-confirmada", "ficha-orden","recepcion-firma","laboratorio-panel"]) {
-    el(destino).classList.toggle("oculto", destino !== id);
+  if (!window.EG?.salidaAprobada()) {
+    if (id !== "ficha-orden" && !el("ficha-orden").classList.contains("oculto") && !permitirAbandonarOrden()) return;
+    if (id !== "agenda" && !el("agenda").classList.contains("oculto") && !permitirAbandonarCita()) return;
   }
+  for (const destino of ["inicio-panel", "recepcion-menu", "formulario", "consultas", "estado", "agenda", "ficha-cliente", "orden-confirmada", "ficha-orden","recepcion-firma","laboratorio-panel"]) {
+    el(destino)?.classList.toggle("oculto", destino !== id);
+  }
+  pantallaActual = id;
+  const navegacion = el("navegacion-pantalla");
+  if(navegacion) navegacion.hidden = id === "inicio-panel";
   window.scrollTo({top: 0, behavior: "smooth"});
 }
 function abrir(tipo, clientePreseleccionado = null, cita = null) {
+  window.EG?.limpiar(el("datos-recepcion-panel"));
+  window.EG?.limpiar(el("alta-cliente-panel"));
   altaDesdeClientes = false;
   citaRecepcion = cita;
   tipoOrden = tipo;
@@ -147,6 +161,8 @@ function abrir(tipo, clientePreseleccionado = null, cita = null) {
 }
 el("btn-vehiculo").addEventListener("click", () => abrir("vehiculo"));
 el("btn-modulo").addEventListener("click", () => abrir("modulo"));
+el("recepcion-menu-vehiculo")?.addEventListener("click", () => abrir("vehiculo"));
+el("recepcion-menu-servicio")?.addEventListener("click", () => abrir("modulo"));
 el("cerrar").addEventListener("click", () => {
   if(guardandoOrden)return;
   if(altaDesdeClientes){
@@ -184,6 +200,32 @@ function abrirLaboratorio(){
 el("btn-agenda").addEventListener("click",abrirAgendaPrincipal);
 el("btn-laboratorio").addEventListener("click",abrirLaboratorio);
 el("logo-laboratorio").addEventListener("click",abrirLaboratorio);
+document.addEventListener("DOMContentLoaded",()=>{
+  const proteger = accion => window.EG ? window.EG.proteger(accion) : accion();
+  el("navegacion-inicio")?.addEventListener("click", e => {
+    if(e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)return;
+    e.preventDefault();
+    proteger(() => mostrar("inicio-panel"));
+  });
+  el("navegacion-atras")?.addEventListener("click", () => proteger(() => {
+    const retorno = {
+      formulario:"cerrar", "ficha-cliente":"volver-clientes", "ficha-orden":"orden-volver",
+      "recepcion-firma":"rf-salir",
+      consultas:vistaConsulta==="clientes" ? "cerrar-consultas" : "volver-estado-trabajos",
+      "orden-confirmada":el("confirmacion-agenda").classList.contains("oculto") ? "confirmacion-inicio" : "confirmacion-agenda"
+    }[pantallaActual];
+    if(retorno) el(retorno).click();
+    else mostrar("inicio-panel");
+  }));
+  if(el("navegacion-pantalla")) document.body.classList.add("navegacion-unificada");
+  const acciones={
+    inicio:()=>mostrar("inicio-panel"), agenda:abrirAgendaPrincipal,
+    recepcion:()=>mostrar("recepcion-menu"), gestion:()=>el("btn-estado").click(),
+    clientes:()=>el("btn-clientes").click(), laboratorio:()=>el("btn-laboratorio").click()
+  };
+  const vista=document.body.dataset.vistaGlobal;
+  if(vista && vista!=="inicio")acciones[vista]?.();
+});
 let ultimaBusquedaLaboratorio=0;
 el("laboratorio-buscar").addEventListener("input",async()=>{
   const secuencia=++ultimaBusquedaLaboratorio;
@@ -387,6 +429,10 @@ document.querySelectorAll(".filtro-cliente").forEach(b => b.addEventListener("cl
 el("guardar-cliente").addEventListener("click", async () => {
   const boton=el("guardar-cliente");
   if(boton.disabled)return;
+  const nombre=el("cliente-nombre");
+  if(!nombre.value.trim()){window.EG?.campoInvalido(nombre,"Introduce el nombre o la razón social.");return;}
+  if(window.EG && !EG.comenzar(boton))return;
+  let guardado=false;
   boton.disabled=true;
   try {
     const c = await solicitar("/api/clientes", {
@@ -399,6 +445,7 @@ el("guardar-cliente").addEventListener("click", async () => {
         localidad: el("cliente-localidad").value, provincia: el("cliente-provincia").value
       })
     });
+    guardado=true;
     if(altaDesdeClientes){altaDesdeClientes=false;await abrirFicha(c.id);}
     else seleccionar(c);
     el("cliente-nombre").value = "";
@@ -407,45 +454,55 @@ el("guardar-cliente").addEventListener("click", async () => {
   } catch (e) {
     mensaje(e.message, true);
     if(e.codigo==="cliente_duplicado"){
-      const termino=el(e.campo==="nif" ? "cliente-nif" : "cliente-nombre").value.trim();
+      const campo=el(e.campo==="nif" ? "cliente-nif" : "cliente-nombre");
+      const termino=campo.value.trim();
+      window.EG?.campoInvalido(campo,e.message);
       if(altaDesdeClientes){
-        el("cerrar").click();
         selectorConsulta.fijar(null,termino);
         selectorConsulta.buscar();
         el("info-consultas").textContent=e.message;
         return;
       }
-      el("alta-cliente-panel").classList.add("oculto");
-      el("mostrar-alta-cliente").classList.remove("oculto");
       filtroTipoCliente="todos";
       document.querySelectorAll(".filtro-cliente").forEach(b=>b.classList.toggle("activo",b.dataset.tipo==="todos"));
       selectorRecepcion.fijar(null,termino);
       selectorRecepcion.buscar();
     }
-  } finally { boton.disabled=false; }
+  } finally { boton.disabled=false; window.EG?.terminar(boton,guardado); }
 });
 el("crear-orden").addEventListener("click", async () => {
   if (guardandoOrden) return;
   if (!clienteActual) { mensaje("Selecciona o crea primero un cliente.", true); return; }
-  guardandoOrden=true;
   const boton=el("crear-orden");
+  if (!el("descripcion").value.trim()) { window.EG?.campoInvalido(el("descripcion"),"Indica la descripción del trabajo."); return; }
+  if (window.EG && !EG.comenzar(boton)) return;
+  guardandoOrden=true;
+  let guardado=false;
   boton.disabled=true;
   boton.textContent="Guardando orden...";
   const clienteGuardado={...clienteActual};
   const tipoGuardado=tipoOrden;
   const citaGuardada=citaRecepcion;
   try {
-    const orden = await solicitar("/api/ordenes", {
-      method: "POST", headers: {"Content-Type": "application/json"},
-      body: JSON.stringify({
+    const datos={
         cliente_id: clienteGuardado.id, tipo: tipoGuardado, referencia: el("referencia").value,
         descripcion: el("descripcion").value,
+        comprobar_duplicado:true,
         ...(citaGuardada ? {cita_id:citaGuardada.id,cita_revision:citaGuardada.revision} : {}),
         objeto_id: el("objeto-existente").value || null,
         objeto_nuevo: el("objeto-nuevo-check").checked
           ? Object.fromEntries(camposObjeto.map(k=>[k,el("obj-"+k).value])) : null
-      })
-    });
+    };
+    const enviar=()=>solicitar("/api/ordenes",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(datos)});
+    let orden;
+    try { orden=await enviar(); }
+    catch(error) {
+      if(error.codigo!=="orden_posiblemente_duplicada")throw error;
+      if(!window.confirm(error.message+" ¿Quieres crear otra orden?"))return;
+      datos.confirmar_duplicado=true;
+      orden=await enviar();
+    }
+    guardado=true;
     // Confirmación separada: no se mantiene visible el formulario editable.
     ultimoClienteConfirmado=clienteGuardado;
     ultimoTipoConfirmado=tipoGuardado;
@@ -467,6 +524,7 @@ el("crear-orden").addEventListener("click", async () => {
     guardandoOrden=false;
     boton.disabled=false;
     boton.textContent="Guardar orden de prueba en SQLite";
+    window.EG?.terminar(boton,guardado);
   }
 });
 el("confirmacion-agenda")?.addEventListener("click",()=>{
@@ -624,7 +682,7 @@ function editarOrden(activo) {
   for (const id of ["orden-guardar","orden-descartar"]) el(id).classList.toggle("oculto", !activo);
 }
 function permitirAbandonarOrden() {
-  return !guardandoCambiosOrden && (!editandoOrden || originalOrden === leerEdicionOrden() ||
+  return window.EG?.salidaAprobada() || !guardandoCambiosOrden && (!editandoOrden || originalOrden === leerEdicionOrden() ||
     window.confirm("Hay cambios sin guardar en la orden. ¿Quieres descartarlos?"));
 }
 function mostrarSubestadoOrden() {
@@ -632,12 +690,6 @@ function mostrarSubestadoOrden() {
 }
 el("orden-estado").addEventListener("change",mostrarSubestadoOrden);
 el("orden-editar").addEventListener("click", () => editarOrden(true));
-window.addEventListener("beforeunload", e => {
-  if (!sesionBloqueada && !el("ficha-orden").classList.contains("oculto") && editandoOrden && originalOrden !== leerEdicionOrden()) {
-    e.preventDefault();
-    e.returnValue = "";
-  }
-});
 function mostrarDetalleOrden(datos) {
   const o=datos.orden;
   if(el("orden-factura-prueba"))el("orden-factura-prueba").href="/facturacion-pruebas?orden="+o.id;
@@ -733,6 +785,9 @@ el("orden-volver").addEventListener("click",async()=>{
 el("orden-editor").addEventListener("submit",async(ev)=>{
   ev.preventDefault();
   if(guardandoCambiosOrden || !ordenActualId || !editandoOrden)return;
+  const formulario=ev.currentTarget;
+  if(window.EG && !EG.comenzar(formulario))return;
+  let guardado=false;
   guardandoCambiosOrden=true;
   const boton=el("orden-guardar");
   boton.disabled=true;boton.textContent="Guardando cambios...";
@@ -747,6 +802,7 @@ el("orden-editor").addEventListener("submit",async(ev)=>{
         subestado:el("orden-subestado").value
       })
     });
+    guardado=true;
     const nuevo=await solicitar("/api/ordenes/"+ordenActualId);
     mostrarDetalleOrden(nuevo);
     el("orden-mensaje").className="mensaje exito";
@@ -761,6 +817,7 @@ el("orden-editor").addEventListener("submit",async(ev)=>{
     guardandoCambiosOrden=false;
     boton.disabled=false;
     boton.textContent="Guardar cambios";
+    window.EG?.terminar(formulario,guardado);
   }
 });
 
@@ -785,6 +842,7 @@ function limpiarFirma(){
   rfCtx.lineJoin="round";
   rfCtx.strokeStyle="#15291a";
   firmaDibujada=false;
+  if(el("rf-firma-editada")) el("rf-firma-editada").value="";
 }
 function coordFirma(e){
   const r=rfCanvas.getBoundingClientRect();
@@ -798,6 +856,7 @@ rfCanvas.addEventListener("pointerdown",e=>{
   rfCtx.beginPath();rfCtx.moveTo(p.x,p.y);rfCtx.lineTo(p.x+.1,p.y+.1);rfCtx.stroke();
   rfCanvas.setPointerCapture(e.pointerId);
   firmaDibujada=true;
+  if(el("rf-firma-editada")) el("rf-firma-editada").value="dibujada";
 });
 rfCanvas.addEventListener("pointermove",e=>{
   if(!rfPintando)return;
@@ -841,6 +900,7 @@ async function abrirFirma(id){
     el("rf-resultado").classList.add("oculto");
     el("rf-mensaje").textContent="";
     limpiarFirma();
+    window.EG?.limpiar(el("recepcion-firma"));
     mostrar("recepcion-firma");
   }catch(e){alert("No se pudo preparar la firma: "+e.message);}
 }
@@ -852,13 +912,22 @@ el("rf-salir").addEventListener("click",()=>{
   } else mostrar("inicio-panel");
 });
 el("rf-guardar").addEventListener("click",async()=>{
-  if(!ordenParaFirma)return;
+  if(!ordenParaFirma || el("rf-guardar").disabled)return;
   const m=el("rf-mensaje");
+  if(!el("rf-firmante").value.trim()){
+    window.EG?.campoInvalido(el("rf-firmante"),"Indica el nombre de la persona que firma.");
+    m.textContent="Indica el nombre de la persona que firma.";
+    m.className="mensaje error";
+    return;
+  }
   if(!firmaDibujada){m.textContent="Falta firmar en el recuadro.";m.className="mensaje error";return;}
   if(!el("rf-informado").checked){m.textContent="Confirma que se ha facilitado la información.";m.className="mensaje error";return;}
   const boton=el("rf-guardar");
+  if(window.EG && !EG.comenzar(boton))return;
   boton.disabled=true;
+  let guardado=false;
   try{
+    if(!window.confirm("¿Guardar la recepción firmada? El documento quedará cerrado y no se podrá sobrescribir."))return;
     await solicitar("/api/ordenes/"+ordenParaFirma+"/recepcion",{
       method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({
@@ -870,13 +939,17 @@ el("rf-guardar").addEventListener("click",async()=>{
         aceptacion_presupuesto:el("rf-acepta-presupuesto").checked
       })
     });
+    guardado=true;
     m.textContent="Recepción de prueba cerrada y guardada. No se puede sobrescribir.";
     m.className="mensaje exito";
     el("rf-resultado").classList.remove("oculto");
     el("rf-resguardo").href="/api/ordenes/"+ordenParaFirma+"/resguardo";
     el("rf-limpiar").disabled=true;
   }catch(e){
-    m.textContent=e.message;m.className="mensaje error";boton.disabled=false;
+    m.textContent=e.message;m.className="mensaje error";
+  }finally{
+    boton.disabled=guardado;
+    window.EG?.terminar(boton,guardado);
   }
 });
 el("rf-inicio").addEventListener("click",()=>{
@@ -974,6 +1047,9 @@ function pintarEntrega(entrega,estado){
 }
 el("intervencion-form").addEventListener("submit",async e=>{
   e.preventDefault();if(!ordenActualId)return;
+  const formulario=e.currentTarget;
+  if(window.EG && !EG.comenzar(formulario))return;
+  let guardado=false;
   const m=el("it-mensaje");
   try{
     await solicitar("/api/ordenes/"+ordenActualId+"/intervenciones",{
@@ -983,6 +1059,7 @@ el("intervencion-form").addEventListener("submit",async e=>{
         detalle:el("it-detalle").value,minutos:el("it-minutos").value
       })
     });
+    guardado=true;
     el("it-concepto").value="";el("it-detalle").value="";
     el("it-minutos").value="0";el("it-categoria").value="";
     cronoAcumulado=0;cronoDesde=null;actualizarCrono();
@@ -990,6 +1067,7 @@ el("intervencion-form").addEventListener("submit",async e=>{
     pintarIntervenciones(d.intervenciones,d.minutos_totales);
     m.textContent="Intervención técnica guardada.";m.className="mensaje exito";
   }catch(err){m.textContent=err.message;m.className="mensaje error";}
+  finally{window.EG?.terminar(formulario,guardado);}
 });
 function msCrono(){
   return cronoAcumulado+(cronoDesde?Date.now()-cronoDesde:0);
@@ -1057,17 +1135,23 @@ el("archivo-form").addEventListener("submit",async e=>{
 });
 el("entrega-form").addEventListener("submit",async e=>{
   e.preventDefault();if(!ordenActualId)return;
+  const formulario=e.currentTarget;
+  if(window.EG && !EG.comenzar(formulario))return;
+  let guardado=false;
   const m=el("entrega-mensaje");
   try{
+    if(!window.confirm("¿Registrar la entrega? El registro quedará en el historial de la orden."))return;
     await solicitar("/api/ordenes/"+ordenActualId+"/entrega",{
       method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({receptor:el("entrega-receptor").value,
         observaciones:el("entrega-notas").value})
     });
+    guardado=true;
     const datos=await solicitar("/api/ordenes/"+ordenActualId);
     pintarEntrega(datos.entrega,datos.orden.estado);
     m.textContent="Entrega registrada.";m.className="mensaje exito";
   }catch(err){m.textContent=err.message;m.className="mensaje error";}
+  finally{window.EG?.terminar(formulario,guardado);}
 });
 const camposFicha = ["nombre","tipo","nif","telefono","email","contacto","domicilio","cp","localidad","provincia"];
 function lineaFicha(contenedor,etiqueta,valor,tipo=null) {
@@ -1109,15 +1193,19 @@ el("ficha-condiciones-form")?.addEventListener("submit",async e=>{
   e.preventDefault();
   const id=fichaCondicionesId, boton=el("ficha-condiciones-guardar");
   if (!id || boton.disabled || clienteEnFicha?.id!==id) return;
+  const formulario=e.currentTarget;
+  if(window.EG && !EG.comenzar(formulario))return;
+  let guardado=false;
   boton.disabled=true;
   try {
     await solicitar("/api/economia/clientes/"+id,{method:"PUT",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({modo:el("ficha-facturacion").value,forma:el("ficha-forma-pago").value,
         plazo:Number(el("ficha-plazo-pago").value)})});
+    guardado=true;
     if (fichaCondicionesId===id) el("ficha-condiciones-aviso").textContent="Condiciones guardadas.";
   } catch(error) {
     if (fichaCondicionesId===id) el("ficha-condiciones-aviso").textContent=error.message;
-  } finally { if (fichaCondicionesId===id) boton.disabled=false; }
+  } finally { if (fichaCondicionesId===id) boton.disabled=false; window.EG?.terminar(formulario,guardado); }
 });
 async function abrirFicha(id) {
   const bloque=el("ficha-contactos");
@@ -1195,12 +1283,16 @@ el("ficha-cancelar").addEventListener("click",()=>el("ficha-editor").classList.a
 el("ficha-editor").addEventListener("submit",async(ev)=>{
   ev.preventDefault();
   if(!clienteEnFicha)return;
+  const formulario=ev.currentTarget;
+  if(window.EG && !EG.comenzar(formulario))return;
+  let guardado=false;
   const datos={};
   for(const campo of camposFicha)datos[campo]=el("editar-"+campo).value;
   try {
     await solicitar("/api/clientes/"+clienteEnFicha.id,{
       method:"PUT",headers:{"Content-Type":"application/json"},body:JSON.stringify(datos)
     });
+    guardado=true;
     const id=clienteEnFicha.id;
     await abrirFicha(id);
     el("ficha-mensaje").textContent="Ficha de prueba actualizada correctamente.";
@@ -1208,7 +1300,7 @@ el("ficha-editor").addEventListener("submit",async(ev)=>{
   } catch(e){
     el("ficha-mensaje").textContent=e.message;
     el("ficha-mensaje").className="mensaje error";
-  }
+  } finally { window.EG?.terminar(formulario,guardado); }
 });
 function fechaActual() {
   const ahora = new Date();
@@ -1245,7 +1337,7 @@ const leerCita = () => ({
   ...Object.fromEntries(Object.entries(camposVinculoCita).filter(([,id])=>el(id)).map(([campo,id])=>[campo,Number(el(id).value) || null]))
 });
 const citaConCambios = () => datosInicialesCita !== JSON.stringify(leerCita());
-const permitirAbandonarCita = () => !guardandoCita &&
+const permitirAbandonarCita = () => window.EG?.salidaAprobada() || !guardandoCita &&
   (!citaConCambios() || window.confirm("Hay cambios sin guardar en la cita. ¿Quieres descartarlos?"));
 function desplazarDia(fecha, dias) {
   const copia = new Date(fecha);
@@ -1267,11 +1359,6 @@ function cambiarVistaAgenda(vista) {
 el("agenda-fecha").value = ultimoDiaAgenda;
 el("agenda-fecha-cita").value = el("agenda-fecha").value;
 datosInicialesCita = JSON.stringify(leerCita());
-window.addEventListener("beforeunload", e => {
-  if (sesionBloqueada || el("agenda").classList.contains("oculto") || !citaConCambios()) return;
-  e.preventDefault();
-  e.returnValue = "";
-});
 document.querySelector(".salir-sesion")?.addEventListener("submit", e => {
   if (e.submitter?.getAttribute("formaction") === "/bloquear") sesionBloqueada = true;
 });
@@ -1434,10 +1521,25 @@ function pintarCalendario(fecha, inicio, fin, dias) {
   }
 }
 
-function tarjetaCita(c, compacta = false) {
-  if (compacta) {
+function tarjetaCita(c, vista = "dia") {
+  if (vista !== "dia") {
     const detalle = texto("details", "", "agenda-cita-compacta");
-    const resumen = texto("summary", c.estado === "Cancelada" ? c.nombre + " · CANCELADA" : c.hora + " · " + c.nombre);
+    const cancelada = c.estado === "Cancelada";
+    const resumen = texto("summary", "");
+    if (vista === "semana") {
+      const datos = texto("span", "", "agenda-cita-datos");
+      if (!cancelada) datos.append(texto("time", c.hora));
+      datos.append(texto("strong", c.nombre));
+      if (cancelada) datos.append(texto("span", "CANCELADA", "agenda-cancelada"));
+      else {
+        datos.append(texto("span", c.estado, "detalle"));
+        if (c.vehiculo) datos.append(texto("span", c.vehiculo));
+        datos.append(texto("span", c.concepto));
+      }
+      resumen.append(datos);
+    } else {
+      resumen.textContent = cancelada ? c.nombre + " · CANCELADA" : c.hora + " · " + c.nombre;
+    }
     resumen.dataset.estado = c.estado;
     detalle.append(resumen, tarjetaCita(c));
     return detalle;
@@ -1485,23 +1587,94 @@ function tarjetaCita(c, compacta = false) {
   return bloque;
 }
 
+const turnosAgendaIniciales = {manana_desde:"08:00",manana_hasta:"14:00",tarde_desde:"15:30",tarde_hasta:"20:00"};
+
+function pintarTurnosAgenda(lista, lunes, dias) {
+  const horarios = citasCargadas?.turnos || turnosAgendaIniciales;
+  const turnos = [
+    {id:"manana", nombre:"MAÑANA", desde:horarios.manana_desde, hasta:horarios.manana_hasta},
+    {id:"tarde", nombre:"TARDE", desde:horarios.tarde_desde, hasta:horarios.tarde_hasta},
+    {id:"fuera", nombre:"FUERA DE HORARIO"}
+  ];
+  const semana = Array.from({length:6}, (_, i) => desplazarDia(lunes,i));
+  const porDia = semana.map(dia => {
+    const grupos = {manana:[],tarde:[],fuera:[]};
+    for (const cita of dias.get(formatoFecha(dia)) || []) {
+      const hora = cita.hora.split(":").map(parte => parte.padStart(2,"0")).join(":");
+      const turno = turnos.find(({desde,hasta}) => desde <= hora && hora < hasta);
+      grupos[turno?.id || "fuera"].push(cita);
+    }
+    return grupos;
+  });
+  const desplazable = texto("div","","agenda-turnos-scroll");
+  const cuadrante = texto("div","","agenda-cuadrante agenda-semanal agenda-turnos");
+  for (const dia of semana) {
+    const clave = formatoFecha(dia);
+    const boton = texto("button",dia.toLocaleDateString("es-ES",{weekday:"short",day:"numeric"}),"agenda-celda-dia");
+    boton.type = "button";
+    boton.setAttribute("aria-label",formatoDiaAgenda.format(dia));
+    if (clave === formatoFecha(new Date())) boton.setAttribute("aria-current","date");
+    boton.addEventListener("click",() => seleccionarDiaAgenda(clave));
+    cuadrante.append(boton);
+  }
+  for (const {id,nombre,desde,hasta} of turnos) {
+    if (id === "fuera" && porDia.every(grupos => !grupos.fuera.length)) continue;
+    const titulo = texto("h4",nombre,"agenda-turno-titulo");
+    titulo.id = "agenda-turno-" + id;
+    if (desde) titulo.append(texto("span",desde + "–" + hasta));
+    cuadrante.append(titulo);
+    semana.forEach((dia,i) => {
+      const fecha = formatoFecha(dia);
+      const celda = texto("section","","agenda-celda agenda-turno-celda");
+      celda.dataset.turno = id;
+      celda.dataset.fecha = fecha;
+      celda.setAttribute("aria-label",formatoDiaAgenda.format(dia) + " · " + nombre);
+      celda.append(...porDia[i][id].map(cita => tarjetaCita(cita,"semana")));
+      if (desde) {
+        const nueva = texto("button","+ Cita","agenda-turno-nueva");
+        nueva.type = "button";
+        nueva.setAttribute("aria-label","Nueva cita · " + formatoDiaAgenda.format(dia) + " · " + nombre);
+        nueva.addEventListener("click",() => {
+          const abrir = () => {
+            seleccionarDiaAgenda(fecha,false);
+            mostrarEditorCita(null,true);
+            el("agenda-hora").value = desde;
+            datosInicialesCita = JSON.stringify(leerCita());
+          };
+          if (window.EG) EG.proteger(() => { if (permitirAbandonarCita()) abrir(); });
+          else if (permitirAbandonarCita()) abrir();
+        });
+        celda.append(nueva);
+      }
+      cuadrante.append(celda);
+    });
+  }
+  desplazable.append(cuadrante);
+  lista.append(desplazable);
+}
+
 function pintarCitasAgenda(fecha, dias) {
   const lista = el("agenda-lista");
   lista.replaceChildren();
   const mensual = vistaAgenda === "mes";
   const semanal = vistaAgenda === "semana";
-  const lunes = lunesAgenda(fecha), domingo = desplazarDia(lunes,6);
+  const lunes = lunesAgenda(fecha), sabado = desplazarDia(lunes,5);
   const inicio = mensual ? lunesAgenda(new Date(fecha.getFullYear(),fecha.getMonth(),1,12)) : semanal ? lunes : fecha;
-  const fin = mensual ? desplazarDia(lunesAgenda(new Date(fecha.getFullYear(),fecha.getMonth()+1,0,12)),6) : semanal ? domingo : fecha;
+  const fin = mensual ? desplazarDia(lunesAgenda(new Date(fecha.getFullYear(),fecha.getMonth()+1,0,12)),6) : semanal ? sabado : fecha;
+  el("agenda").classList.toggle("agenda-vista-semanal", semanal);
   el("agenda-dia-titulo").textContent = mensual ? "Citas · " + formatoMesAgenda.format(fecha) : semanal
-    ? "Semana del " + formatoDiaAgenda.format(lunes) + " al " + formatoDiaAgenda.format(domingo)
+    ? "Semana del " + formatoDiaAgenda.format(lunes) + " al " + formatoDiaAgenda.format(sabado)
     : "Citas · " + formatoDiaAgenda.format(fecha);
   if (!dias) {
     lista.append(texto("p","Cargando citas…","vacio"));
     return;
   }
-  if (mensual || semanal) {
-    const cuadrante = texto("div", "", mensual ? "agenda-cuadrante agenda-mensual" : "agenda-cuadrante agenda-semanal");
+  if (semanal) {
+    pintarTurnosAgenda(lista,lunes,dias);
+    return;
+  }
+  if (mensual) {
+    const cuadrante = texto("div", "", "agenda-cuadrante agenda-mensual");
     const hoy = formatoFecha(new Date());
     for (let dia = inicio; dia <= fin; dia = desplazarDia(dia,1)) {
       const celda = texto("section", "", "agenda-celda");
@@ -1512,7 +1685,7 @@ function pintarCitasAgenda(fecha, dias) {
       enlace.setAttribute("aria-label", formatoDiaAgenda.format(dia));
       if (clave === hoy) enlace.setAttribute("aria-current","date");
       enlace.addEventListener("click", () => seleccionarDiaAgenda(clave));
-      celda.append(enlace, ...(dias.get(clave) ?? []).map(cita => tarjetaCita(cita, true)));
+      celda.append(enlace, ...(dias.get(clave) ?? []).map(cita => tarjetaCita(cita, "mes")));
       cuadrante.append(celda);
     }
     lista.append(cuadrante);
@@ -1521,7 +1694,7 @@ function pintarCitasAgenda(fecha, dias) {
   for (let dia = inicio; dia <= fin; dia = desplazarDia(dia,1)) {
     const citas = dias.get(formatoFecha(dia)) ?? [];
     if (!citas.length) continue;
-    lista.append(...citas.map(tarjetaCita));
+    lista.append(...citas.map(cita => tarjetaCita(cita)));
   }
   if (!lista.childElementCount) lista.append(texto("p",
     mensual ? "No hay citas programadas para este mes" :
@@ -1536,7 +1709,7 @@ async function cargarAgenda(forzar = false) {
   const primero = new Date(fecha.getFullYear(),fecha.getMonth(),1,12);
   const ultimo = new Date(fecha.getFullYear(),fecha.getMonth()+1,0,12);
   const inicio = lunesAgenda(primero), fin = desplazarDia(lunesAgenda(ultimo),6);
-  const consulta = new URLSearchParams({desde:formatoFecha(inicio),hasta:formatoFecha(fin)}).toString();
+  const consulta = new URLSearchParams({desde:formatoFecha(inicio),hasta:formatoFecha(fin),turnos:"1"}).toString();
   const turno = ++consultaAgenda;
   const mismaConsulta = citasCargadas?.consulta === consulta;
   if (!forzar && mismaConsulta) {
@@ -1550,17 +1723,18 @@ async function cargarAgenda(forzar = false) {
     pintarCitasAgenda(fecha,null);
   }
   try {
-    const citas = await solicitar("/api/agenda?"+consulta,{cache:"no-store"});
+    const respuesta = await solicitar("/api/agenda?"+consulta,{cache:"no-store"});
     if (turno !== consultaAgenda) return;
     el("agenda-error-calendario").textContent = "";
-    const huella = JSON.stringify(citas);
+    const {citas,turnos} = Array.isArray(respuesta) ? {citas:respuesta} : respuesta;
+    const huella = JSON.stringify(respuesta);
     if (mismaConsulta && citasCargadas.huella === huella) return;
     const dias = new Map();
     for (const cita of citas) {
       if (!dias.has(cita.fecha)) dias.set(cita.fecha,[]);
       dias.get(cita.fecha).push(cita);
     }
-    citasCargadas = {consulta,dias,huella};
+    citasCargadas = {consulta,dias,turnos,huella};
     pintarCalendario(fecha,inicio,fin,dias);
     pintarCitasAgenda(fecha,dias);
     const edicion = citaEnEdicion;
@@ -1606,6 +1780,9 @@ function confirmarAccionCita(accion, cita, mensaje) {
 
 async function modificarAgenda(metodo, datos, id, mensajeExito) {
   if (guardandoCita) return;
+  const formulario=el("agenda-form");
+  if(window.EG && !EG.comenzar(formulario))return;
+  let guardado=false;
   guardandoCita = true;
   const controles = el("agenda-form").querySelectorAll("input, textarea, select, button");
   controles.forEach(control => { control.disabled = true; });
@@ -1636,6 +1813,7 @@ async function modificarAgenda(metodo, datos, id, mensajeExito) {
       opciones.body = JSON.stringify({...datos,revision,confirmar_horario:true});
       cita = await solicitar(ruta,opciones);
     }
+    guardado=true;
     if (cita.fecha) el("agenda-fecha").value = cita.fecha;
     mostrarEditorCita();
     m.textContent = mensajeExito;
@@ -1650,6 +1828,7 @@ async function modificarAgenda(metodo, datos, id, mensajeExito) {
     guardandoCita = false;
     controles.forEach(control => { control.disabled = false; });
     if(citaEnEdicion?.orden_id)for(const id of Object.values(camposVinculoCita))if(el(id))el(id).disabled=true;
+    window.EG?.terminar(formulario,guardado);
   }
 }
 

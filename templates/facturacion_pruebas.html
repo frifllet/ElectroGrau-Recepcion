@@ -6,8 +6,10 @@
   <title>Facturación de prueba · ElectroGrau</title>
   <link rel="icon" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=140">
-  <script defer src="{{ url_for('static', filename='js/sesion.js') }}?v=1"></script>
-  <script defer src="{{ url_for('static', filename='js/facturacion_pruebas.js') }}?v=2"></script>
+  <script defer src="{{ url_for('static', filename='js/sesion.js') }}?v=2"></script>
+  <script defer src="{{ url_for('static', filename='js/facturacion_pruebas.js') }}?v=3"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/navegacion.css') }}?v=5">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/formularios.css') }}?v=2">
 </head>
 <body data-inactividad="{{ plazo_sesion }}">
 <main class="contenedor">
@@ -16,7 +18,7 @@
     <p class="aviso-funcion">{{ aviso }}. Los documentos y cobros de este apartado quedan en el entorno de pruebas.</p>
     <p role="status" id="facturacion-aviso"></p>
     <button class="boton-principal" id="prueba-nueva" type="button">Nuevo borrador</button>
-    <form id="prueba-borrador" hidden>
+    <form id="prueba-borrador" data-guardar-cambios hidden>
       <div class="cuadricula">
         {% for parte,nombre in [('emisor','Emisor de prueba'),('cliente','Cliente')] %}
         <fieldset><legend>{{ nombre }}</legend>
@@ -40,8 +42,11 @@
       <button type="button" class="boton-secundario" id="prueba-cerrar">Cerrar</button>
     </form>
     <h2>Histórico de pruebas</h2>
-    <form id="prueba-filtros" class="acciones-orden">
-      <label>Desde<input name="desde" type="date"></label><label>Hasta<input name="hasta" type="date"></label>
+    <form id="prueba-filtros">
+      <div class="formulario-adaptable filtros-adaptables prueba-periodo">
+        <label>Desde<input name="desde" type="date"></label>
+        <label>Hasta<input name="hasta" type="date"></label>
+      </div>
       <details>
         <summary>Más filtros del histórico</summary>
         <div class="cuadricula">
@@ -63,5 +68,6 @@
     <div id="prueba-documentos"></div>
   </section>
 </main>
+  {% include "navegacion_global.html" %}
 </body>
 </html>

@@ -22,7 +22,7 @@ function enlaceDir(texto,url){const a=elDir("a",texto,"boton-texto");a.href=url;
 function detallesDir(label,nodo){const d=elDir("details");d.append(elDir("summary",label),nodo);return d;}
 function mensajeDir(texto,error=false){const e=$d("dir-aviso");e.textContent=texto;e.classList.toggle("error",error);}
 async function apiDir(ruta,metodo="GET",datos){
-  const r=await fetch("/api/direccion/"+ruta,{method:metodo,cache:"no-store",
+  const r=await (window.EG?.peticion || fetch)("/api/direccion/"+ruta,{method:metodo,cache:"no-store",
     headers:datos ? {"Content-Type":"application/json","X-CSRF-Token":document.querySelector('meta[name=csrf-token]').content} : {},
     body:datos ? JSON.stringify(datos) : undefined});
   if(r.status===401)location.replace("/acceso");
@@ -52,12 +52,15 @@ const opcionesDir=id=>[...$d(id).content.querySelectorAll("option")].map(e=>e.te
 function datosDir(f){return Object.fromEntries(new FormData(f));}
 function accionDir(campos,label,accion){
   const f=elDir("form"),grid=elDir("div","","cuadricula"),b=elDir("button",label,"boton-secundario");
+  if(campos.length)f.dataset.guardarCambios="";
+  b.type="submit";
   grid.append(...campos);f.append(grid,b);
   f.addEventListener("submit",async e=>{
-    e.preventDefault();if(b.disabled)return;b.disabled=true;
-    try {await accion(datosDir(f));await cargarDir();mensajeDir("Cambio guardado.");}
+    e.preventDefault();if(b.disabled || window.EG && !EG.comenzar(f))return;b.disabled=true;
+    let guardado=false;
+    try {await accion(datosDir(f));guardado=true;await cargarDir();mensajeDir("Cambio guardado.");}
     catch(error){mensajeDir(error.message,true);}
-    finally{b.disabled=false;}
+    finally{b.disabled=false;window.EG?.terminar(f,guardado);}
   });return f;
 }
 function celdaIndicador(k,v){

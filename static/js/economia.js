@@ -13,7 +13,7 @@ async function eco(ruta, metodo="GET", datos, headers={}) {
   if(metodo!=="GET")headers["X-CSRF-Token"]=csrfEco;
   const multipart=datos instanceof FormData;
   if(datos && !multipart)headers["Content-Type"]="application/json";
-  const respuesta=await fetch("/api/economia/"+ruta,{method:metodo,headers,cache:"no-store",
+  const respuesta=await (window.EG?.peticion || fetch)("/api/economia/"+ruta,{method:metodo,headers,cache:"no-store",
     body:datos ? (multipart ? datos : JSON.stringify(datos)) : undefined});
   if(respuesta.status===401)location.replace("/acceso");
   const json=await respuesta.json().catch(()=>({}));
@@ -52,10 +52,12 @@ function enviar(id,funcion){
     e.preventDefault();
     const boton=form.querySelector('button[type="submit"]');
     if(boton.disabled)return;
+    if(window.EG && !EG.comenzar(form))return;
+    let guardado=false;
     boton.disabled=true;avisoEco("Procesando…");
-    try {await funcion(form);avisoEco("Operación completada.");}
+    try {guardado=(await funcion(form))!==false; if(guardado)avisoEco("Operación completada.");}
     catch(error){avisoEco(error.message,true);}
-    finally{boton.disabled=false;}
+    finally{boton.disabled=false;window.EG?.terminar(form,guardado);}
   });
 }
 function accion(id,funcion){
@@ -511,7 +513,7 @@ enviar("eco-remesa",async form=>{
   const fecha=form.fecha.value;
   if(!remesaEco.length)throw new Error("Añade al menos una factura a la propuesta.");
   const total=remesaEco.reduce((importe,l)=>importe+(facturasEco.find(f=>f.id===l.liquidacion)?.saldo || 0),0);
-  if(!confirm("¿Guardar una propuesta interna de "+remesaEco.length+" recibos por "+dinero(total)+"?"))return;
+  if(!confirm("¿Guardar una propuesta interna de "+remesaEco.length+" recibos por "+dinero(total)+"?"))return false;
   await guardar("remesas",{fecha,lineas:remesaEco});remesaEco=[];$e("eco-remesa-lineas").replaceChildren();await cargarBanco();
 });
 

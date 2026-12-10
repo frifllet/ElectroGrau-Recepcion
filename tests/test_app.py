@@ -108,6 +108,23 @@ def test_cita_provisional_no_elige_entre_homonimos(cliente_api):
     assert cliente_api.get(f"/api/agenda/{cita['id']}/recepcion").json["cliente"] is None
 
 
+def test_recepcion_avisa_orden_similar_y_evitar_vin_duplicado(cliente_api):
+    a = cliente_api.post("/api/clientes", json={"nombre": "Cliente ficticio A"}).json
+    b = cliente_api.post("/api/clientes", json={"nombre": "Cliente ficticio B"}).json
+    elemento = {"tipo": "vehiculo", "identificador": "0000-AAA", "vin": "WVWZZZ1JZXW000001"}
+    assert cliente_api.post(f"/api/clientes/{a['id']}/objetos", json=elemento).status_code == 201
+    repetido = cliente_api.post(f"/api/clientes/{b['id']}/objetos", json=elemento | {"identificador":"0001-AAA"})
+    assert repetido.status_code == 400
+    assert "VIN" in repetido.json["error"]
+    orden = {"cliente_id":a["id"], "tipo":"modulo", "referencia":"Bosch",
+             "descripcion":"Revisión fuente", "comprobar_duplicado":True}
+    assert cliente_api.post("/api/ordenes", json=orden).status_code == 201
+    similar = cliente_api.post("/api/ordenes", json=orden | {"descripcion":"revision fuente"})
+    assert similar.status_code == 409 and similar.json["codigo"]=="orden_posiblemente_duplicada"
+    assert len(cliente_api.get("/api/ordenes").json) == 1
+    assert cliente_api.post("/api/ordenes", json=orden | {"confirmar_duplicado":True}).status_code == 201
+
+
 def test_agenda_persistente(cliente_api):
     r = cliente_api.post("/api/agenda", json={"fecha": "2027-02-05", "hora": "09:00",
                          "nombre": "Persona Ficticia", "concepto": "Revisión"})

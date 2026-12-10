@@ -89,6 +89,9 @@
   $("lab-form").addEventListener("submit", async e => {
     e.preventDefault();
     if (guardando) return;
+    const formulario=e.currentTarget;
+    if(window.EG && !EG.comenzar(formulario))return;
+    let guardado=false;
     guardando = true;
     const datos = Object.fromEntries(campos.map(([k]) => [k,$("lab-c-"+k).value]));
     datos.estado = $("lab-estado").value;
@@ -96,10 +99,12 @@
       const item = await api("/api/laboratorio/expedientes"+(editando ? "/"+editando : ""), {
         method:editando ? "PUT" : "POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(datos)
       });
+      guardado=true;
       abrir(item, item.id);
       aviso("Guardado: "+item.numero);
       await buscar();
-    } catch(e) { aviso(e.message); } finally { guardando = false; }
+    } catch(e) { aviso(e.message); }
+    finally { guardando = false; window.EG?.terminar(formulario,guardado); }
   });
   $("lab-importar").addEventListener("click", () => $("lab-archivo").click());
   $("lab-archivo").addEventListener("change", async () => {
@@ -183,19 +188,24 @@
     tarjeta.append(enlace, texto("p", mb(archivo.tamano)));
     const detalles = document.createElement("details");
     const form = document.createElement("form");
+    form.dataset.guardarCambios="";
     camposAdjunto(form, archivo);
     const guardar = texto("button", "Guardar metadatos");
+    guardar.type="submit";
     guardar.className = "boton-secundario";
     form.append(guardar);
     detalles.append(texto("summary", "Editar metadatos"), form);
     form.addEventListener("submit", async e => {
       e.preventDefault();
+      if(guardar.disabled || window.EG && !EG.comenzar(form))return;
+      let guardado=false;
       guardar.disabled = true;
       try {
         await api(url, {
           method: "PUT", headers: {"Content-Type": "application/json"},
           body: JSON.stringify(Object.fromEntries(new FormData(form)))
         });
+        guardado=true;
         if (editando === id) {
           estadoAdjuntos("Metadatos guardados.");
           await cargarAdjuntos(id);
@@ -205,6 +215,7 @@
         if (editando === id) estadoAdjuntos(error.message);
       } finally {
         guardar.disabled = false;
+        window.EG?.terminar(form,guardado);
       }
     });
     const eliminar = texto("button", "Eliminar adjunto");
@@ -240,9 +251,12 @@
     const id = editando, form = e.currentTarget;
     if (!id) return;
     const boton = form.querySelector("button");
+    if(boton.disabled || window.EG && !EG.comenzar(form))return;
+    let guardado=false;
     boton.disabled = true;
     try {
       await api(adjuntosUrl(id), {method: "POST", body: new FormData(form)});
+      guardado=true;
       if (id === editando) {
         form.reset();
         estadoAdjuntos("Archivo disponible en el expediente.");
@@ -253,6 +267,7 @@
       if (id === editando) estadoAdjuntos(error.message);
     } finally {
       boton.disabled = false;
+      window.EG?.terminar(form,guardado);
     }
   });
 

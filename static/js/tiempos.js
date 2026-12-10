@@ -11,7 +11,7 @@ function duracionTiempo(s){
   return Math.floor(s/3600)+" h "+Math.floor(s%3600/60)+" min "+s%60+" s";
 }
 async function apiTiempo(datos){
-  const r=await fetch(rutaTiempo,datos ? {method:"POST",headers:{"Content-Type":"application/json",
+  const r=await (window.EG?.peticion || fetch)(rutaTiempo,datos ? {method:"POST",headers:{"Content-Type":"application/json",
     "X-CSRF-Token":document.querySelector('meta[name=csrf-token]').content},body:JSON.stringify(datos)} : {cache:"no-store"});
   if(r.status===401)location.replace("/acceso");
   const d=await r.json();if(!r.ok)throw new Error(d.error || "No se pudo completar la operación.");
@@ -20,10 +20,26 @@ async function apiTiempo(datos){
 function errorTiempo(e){tiempo("tiempo-aviso").textContent=e.message;}
 async function aplicarTiempo(datos,boton){
   if(boton.disabled)return;
+  const form=boton.form;
+  if(form && datos.inicio>=datos.fin){
+    window.EG?.campoInvalido(form.elements.fin,"El fin debe ser posterior al inicio.");
+    return;
+  }
+  if(window.EG && !window.EG.comenzar(boton))return;
   boton.disabled=true;
-  try {await apiTiempo(datos);await cargarTiempo();tiempo("tiempo-aviso").textContent="Tiempo registrado.";}
+  let guardado=false;
+  try {
+    await apiTiempo(datos);
+    guardado=true;
+    if(form?.id==="tiempo-manual")form.reset();
+    tiempo("tiempo-aviso").textContent="Tiempo registrado.";
+  }
   catch(e){errorTiempo(e);}
-  finally{boton.disabled=false;}
+  finally{
+    boton.disabled=false;
+    window.EG?.terminar(boton,guardado);
+  }
+  if(guardado)cargarTiempo().catch(errorTiempo);
 }
 function indicarTiempo(){
   if(!estadoTiempo)return;
@@ -63,6 +79,7 @@ async function cargarTiempo(){
     el.append(elementoTiempo("strong",t.tipo),elementoTiempo("p",mostrarHora(t.inicio)+" → "+mostrarHora(t.fin)+" · "+duracionTiempo(t.fin-t.inicio)));
     if(d.administrar && d.sesiones.find(s=>s.id===t.sesion_id)?.estado==="Finalizada"){
       const details=elementoTiempo("details"),f=document.createElement("form");
+      f.setAttribute("data-guardar-cambios","");
       details.append(elementoTiempo("summary","Corregir tramo"));
       for(const [nombre,label,tipo] of [["inicio","Inicio corregido","datetime-local"],["fin","Fin corregido","datetime-local"],["motivo","Motivo de corrección","text"]]){
         const l=elementoTiempo("label",label),i=document.createElement("input");i.name=nombre;i.type=tipo;i.required=true;l.append(i);f.append(l);
@@ -83,4 +100,6 @@ tiempo("tiempo-manual").addEventListener("submit",e=>{
 });
 cargarTiempo().catch(errorTiempo);
 setInterval(indicarTiempo,1000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)cargarTiempo().catch(errorTiempo);});
+document.addEventListener("visibilitychange",()=>{
+  if(!document.hidden && !document.querySelector("#tiempo-tramos details[open]"))cargarTiempo().catch(errorTiempo);
+});

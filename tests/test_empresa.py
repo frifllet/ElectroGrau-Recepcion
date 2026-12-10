@@ -12,6 +12,38 @@ def destinos(html):
     return re.findall(rb'class="gran-boton modulo-empresa [^"]+" href="([^"]+)"',html)
 
 
+def test_configurar_turnos_agenda(cliente_api):
+    ruta = "/api/agenda?fecha=2026-12-10"
+    cambio = dict(manana_desde="08:30", manana_hasta="14:30", tarde_desde="16:00", tarde_hasta="20:30")
+    assert cliente_api.get(ruta).json == []
+    assert cliente_api.get(ruta+"&turnos=1").json["turnos"]["manana_desde"] == "08:00"
+    assert cliente_api.put("/api/agenda/turnos", json=cambio | {"manana_hasta":"17:00"}).status_code == 400
+    assert cliente_api.put("/api/agenda/turnos", json=cambio).json == cambio
+    assert cliente_api.get(ruta+"&turnos=1").json == {"citas": [], "turnos": cambio}
+    assert b'value="16:00"' in cliente_api.get("/control-empresa").data
+    recepcion = modulo.app.test_client()
+    autenticar(recepcion,"recepcion")
+    assert b'id="configurar-turnos-agenda"' not in recepcion.get("/control-empresa").data
+    assert recepcion.get(ruta+"&turnos=1").json["turnos"] == cambio
+    assert recepcion.put("/api/agenda/turnos", json=cambio).status_code == 403
+
+
+def test_navegacion_superior_y_vistas_segun_perfil(cliente_api):
+    portada = cliente_api.get("/?vista=agenda").data
+    assert b'data-vista-global="agenda"' in portada
+    assert b'id="navegacion-inicio"' in portada and b'id="navegacion-atras"' in portada
+    assert b'id="navegacion-global"' not in portada
+    assert b'id="dialogo-cambios"' in portada
+
+    recepcion = modulo.app.test_client()
+    autenticar(recepcion, "recepcion")
+    assert b'data-vista-global="inicio"' in recepcion.get("/?vista=laboratorio").data
+    laboratorio = modulo.app.test_client()
+    autenticar(laboratorio, "laboratorio")
+    assert b'data-vista-global="inicio"' in laboratorio.get("/?vista=agenda").data
+    assert b'data-vista-global="laboratorio"' in laboratorio.get("/?vista=laboratorio").data
+
+
 def test_portada_menu_y_vuelta(cliente_api):
     portada=cliente_api.get("/").data
     assert all(f'id="{x}"'.encode() in portada for x in

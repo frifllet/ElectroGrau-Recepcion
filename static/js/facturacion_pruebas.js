@@ -15,7 +15,7 @@ async function facturaApi(ruta="", metodo="GET", datos) {
     cabeceras["Content-Type"]="application/json";
     cabeceras["X-CSRF-Token"]=document.querySelector('meta[name="csrf-token"]').content;
   }
-  const r=await fetch(raizPrueba+ruta,{method:metodo,headers:cabeceras,cache:"no-store",
+  const r=await (window.EG?.peticion || fetch)(raizPrueba+ruta,{method:metodo,headers:cabeceras,cache:"no-store",
     body:datos===undefined ? undefined : JSON.stringify(datos)});
   if(r.status===401) location.replace("/acceso");
   const resultado=await r.json();
@@ -165,6 +165,8 @@ formularioPrueba.addEventListener("submit",async e=>{
   e.preventDefault();
   const boton=e.submitter;
   if(boton.disabled)return;
+  if(window.EG && !EG.comenzar(formularioPrueba))return;
+  let guardado=false;
   boton.disabled=true;
   const datos=Object.fromEntries(new FormData(formularioPrueba));
   const parte=nombre=>Object.fromEntries(["nombre","nif","domicilio"].map(k=>[k,datos[nombre+"-"+k]]));
@@ -176,11 +178,12 @@ formularioPrueba.addEventListener("submit",async e=>{
       emisor:parte("emisor"),cliente:parte("cliente"),ordenes:ordenesPrueba(),lineas,
       tipo_cliente:datos.tipo_cliente,revision:d?.revision,fecha:datos.fecha,forma:datos.forma,plazo:Number(datos.plazo)
     });
+    guardado=true;
     formularioPrueba.hidden=true;
     avisoPrueba.textContent="Borrador de prueba guardado.";
     await refrescarPrueba();
   }catch(error){avisoPrueba.textContent=error.message;}
-  finally{boton.disabled=false;}
+  finally{boton.disabled=false;window.EG?.terminar(formularioPrueba,guardado);}
 });
 filtrosPrueba.addEventListener("submit",e=>{
   e.preventDefault();

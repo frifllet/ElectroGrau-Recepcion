@@ -23,7 +23,7 @@ async function apiCatalogo(ruta, metodo = "GET", datos, signal) {
   const headers = metodo === "GET" ? {} : {
     "Content-Type":"application/json","X-CSRF-Token":document.querySelector('meta[name="csrf-token"]').content
   };
-  const resp = await fetch("/api/catalogo/" + ruta,
+  const resp = await (window.EG?.peticion || fetch)("/api/catalogo/" + ruta,
     {method:metodo,headers,cache:"no-store",signal,body:datos===undefined ? undefined : JSON.stringify(datos)});
   if (resp.status === 401) location.replace("/acceso");
   const json = await resp.json().catch(() => ({}));
@@ -203,6 +203,8 @@ form.addEventListener("input",pintarTotal);
 form.addEventListener("submit",async e => {
   e.preventDefault();
   if (!admin || e.submitter.disabled) return;
+  if(window.EG && !EG.comenzar(form))return;
+  let guardado=false;
   const datos = Object.fromEntries(new FormData(form));
   datos.categoria_id=Number(datos.categoria_id);
   datos.subcategoria_id=Number(datos.subcategoria_id) || null;
@@ -212,14 +214,18 @@ form.addEventListener("submit",async e => {
   e.submitter.disabled=true;
   try {
     await apiCatalogo("servicios" + (id ? "/" + id : ""),id ? "PUT" : "POST",datos);
+    guardado=true;
     ficha.close();
     refrescar();
   } catch (error) { mensaje("catalogo-ficha-aviso",error.message,true); }
-  finally { e.submitter.disabled=false; }
+  finally { e.submitter.disabled=false; window.EG?.terminar(form,guardado); }
 });
 
 for (const boton of document.querySelectorAll("[data-cerrar]")) {
-  boton.addEventListener("click",() => boton.closest("dialog").close());
+  boton.addEventListener("click",() => {
+    const cerrar=()=>boton.closest("dialog").close();
+    window.EG ? EG.proteger(cerrar) : cerrar();
+  });
 }
 for (const boton of document.querySelectorAll("[data-tarifa]")) {
   boton.addEventListener("click",() => {

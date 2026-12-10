@@ -12,9 +12,11 @@
   <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
   <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='icons/electrograu-v1-180.png') }}">
   <link rel="manifest" href="{{ url_for('static', filename='electrograu.webmanifest') }}?v=1">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=140">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=141">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/navegacion.css') }}?v=5">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/formularios.css') }}?v=5">
 </head>
-<body data-inactividad="{{ plazo_sesion }}" data-perfil="{{ usuario.perfil }}">
+<body data-inactividad="{{ plazo_sesion }}" data-perfil="{{ usuario.perfil }}" data-vista-global="{{ vista_global }}">
   {% set recepcion = usuario.perfil in ('administrador','recepcion') %}
   {% set laboratorio = usuario.perfil in ('administrador','laboratorio') and 'bloquear_expedientes' not in bloqueos %}
   {% set agenda = recepcion and 'bloquear_agenda' not in bloqueos %}
@@ -38,6 +40,8 @@
   </header>
 
   <main class="contenedor">
+    {% from "botones_navegacion.html" import botones %}
+    {{ botones(local=true) }}
     <section id="inicio-panel" class="pantalla-inicio" aria-label="Panel principal">
       <div class="cuatro-accesos">
         <button id="btn-vehiculo" class="gran-boton vehiculo{% if not entradas %} oculto{% endif %}" type="button">
@@ -69,6 +73,13 @@
       <p class="pie-panel"><span class="luz"></span> ElectroGrau Recepción {{ config.VERSION }} · SQLite local de prueba · No introducir datos reales</p>
     </section>
 
+    <section id="recepcion-menu" class="panel oculto">
+      <div class="fila-titulo"><h2>Recepción</h2><button class="boton-texto volver" type="button">← Volver al inicio</button></div>
+      <div class="acciones-orden">
+        <button id="recepcion-menu-vehiculo" type="button" class="boton-principal">Recepción de vehículo</button>
+        <button id="recepcion-menu-servicio" type="button" class="boton-secundario">Recepción de servicio</button>
+      </div>
+    </section>
     <section id="formulario" class="panel oculto">
       <div class="fila-titulo"><div><p class="sobretitulo">NUEVA ORDEN DE TRABAJO</p><h2 id="titulo-form">Nueva orden</h2></div><button id="cerrar" class="boton-texto" type="button">← Volver al inicio</button></div>
       <div id="busqueda-cliente-panel">
@@ -76,7 +87,7 @@
       <input id="busqueda" placeholder="Escribe para buscar..." autocomplete="off">
       <div class="filtros-cliente" role="group" aria-label="Tipo de cliente"><button type="button" class="filtro-cliente activo" data-tipo="todos">Todos</button><button type="button" class="filtro-cliente" data-tipo="particular">Particular</button><button type="button" class="filtro-cliente" data-tipo="taller">Taller</button><button type="button" class="filtro-cliente" data-tipo="empresa">Empresa</button></div>
       <button id="mostrar-alta-cliente" class="boton-secundario" type="button">+ Nuevo cliente</button>
-      <div id="alta-cliente-panel" class="oculto">
+      <div id="alta-cliente-panel" class="oculto" data-guardar-cambios="guardar-cliente">
       <div class="form-separador">CLIENTE NUEVO · DATOS FICTICIOS</div>
       <div class="cuadricula">
         <div><label for="cliente-nombre">Nombre o razón social *</label><input id="cliente-nombre" maxlength="120" placeholder="Ej.: Taller Ejemplo"></div>
@@ -95,7 +106,7 @@
       </div>
       </div>
       <div id="cliente-seleccionado-panel" class="seleccionado oculto"><span id="cliente-seleccionado">Todavía no hay cliente seleccionado</span> <button id="cambiar-cliente" class="boton-texto" type="button">Cambiar cliente</button> <a id="recepcion-historial-cliente" class="boton-texto" target="_blank" rel="noopener">Ver ficha e historial</a></div>
-      <div id="datos-recepcion-panel" class="oculto">
+      <div id="datos-recepcion-panel" class="oculto" data-guardar-cambios="crear-orden">
       <div id="seccion-objeto-titulo" class="form-separador">VEHÍCULO O MÓDULO ASOCIADO</div>
       <p id="ayuda-recepcion-objeto" class="secundario">Selecciona un elemento de este cliente o registra uno nuevo. Si prefieres una orden rápida sin ficha técnica, deja ambas opciones vacías.</p>
       <div class="objetos-buscador">
@@ -105,7 +116,7 @@
           <button type="button" id="objeto-cambiar" class="boton-texto">Cambiar elemento</button>
         </div>
         <div id="objeto-selector-panel">
-          <input id="filtro-objetos" placeholder="Buscar marca, matrícula, VIN, referencia OEM o serie..." autocomplete="off">
+          <input id="filtro-objetos" type="search" placeholder="Buscar marca, matrícula, VIN, referencia OEM o serie..." autocomplete="off">
           <div id="objetos-lista" class="objetos-lista" role="group" aria-label="Elementos registrados de este cliente"></div>
           <p id="objetos-ayuda" class="secundario">Selecciona un elemento o registra uno nuevo.</p>
         </div>
@@ -155,7 +166,8 @@
       </div>
     </section>
 
-    <section id="recepcion-firma" class="panel oculto">
+    <section id="recepcion-firma" class="panel oculto" data-guardar-cambios="rf-guardar">
+      <input id="rf-firma-editada" type="hidden" value="">
       <div class="fila-titulo"><div><p class="sobretitulo">ATENCIÓN AL CLIENTE · PROTOTIPO</p>
         <h2>Confirmación de recepción</h2><p id="rf-numero" class="secundario"></p></div>
         <button id="rf-salir" type="button" class="boton-texto">← Volver a gestión</button></div>
@@ -269,7 +281,7 @@
           {% if 'valoracion' in permisos_economicos %}
           <details id="ficha-condiciones">
             <summary>Condiciones comerciales</summary>
-            <form id="ficha-condiciones-form">
+            <form id="ficha-condiciones-form" data-guardar-cambios>
               <label for="ficha-facturacion">Facturación</label>
               <select id="ficha-facturacion" required><option value="individual">Individual</option><option value="mensual">Agrupada mensual</option></select>
               <label for="ficha-forma-pago">Forma de pago habitual</label>
@@ -289,7 +301,7 @@
           <div id="ficha-ordenes" class="historial-scroll"></div>
         </div>
       </div>
-      <form id="ficha-editor" class="ficha-editor oculto">
+      <form id="ficha-editor" class="ficha-editor oculto" data-guardar-cambios>
         <h3>Modificar datos del cliente ficticio</h3>
         <div class="cuadricula">
           <div><label for="editar-nombre">Nombre o razón social *</label><input id="editar-nombre" required maxlength="120"></div>
@@ -336,7 +348,7 @@
           <button type="button" id="orden-firmar" class="boton-secundario">Presentar recepción para firma</button>
           <a id="orden-resguardo" class="boton-secundario oculto" target="_blank" rel="noopener">Ver resguardo de prueba</a>
         </div>
-      <form id="orden-editor">
+      <form id="orden-editor" data-guardar-cambios>
         <button type="button" id="orden-editar" class="boton-secundario">Editar</button>
         <div class="cuadricula">
           <div><label for="orden-referencia">Matrícula / Referencia</label><input id="orden-referencia" maxlength="70"></div>
@@ -375,7 +387,7 @@
         <div class="fila-titulo"><h3>Diario técnico privado</h3>
           <strong id="intervenciones-total">0 min acumulados</strong></div>
         <p class="secundario">Una entrada por intervención. Guarda operación, mediciones, tiempo y resultado. No aparece en el documento que firma el cliente.</p>
-        <form id="intervencion-form" class="cuadricula">
+        <form id="intervencion-form" class="cuadricula" data-guardar-cambios>
           <div><label for="it-concepto">Operación realizada *</label><input id="it-concepto" maxlength="140" required placeholder="Ej.: Comprobar línea CAN"></div>
           <div><label for="it-categoria">Categoría / etiqueta</label><input id="it-categoria" maxlength="80" placeholder="Ej.: Diagnosis, desmontaje, airbag"></div>
           <div><label for="it-minutos">Tiempo dedicado (minutos)</label><input id="it-minutos" type="number" min="0" max="1440" step="1" value="0"></div>
@@ -433,7 +445,7 @@
         <h3>Entrega del vehículo o módulo</h3>
         <p class="secundario">Primero marca el trabajo como Finalizado en la pestaña Recepción. Entrega y facturación son cosas distintas; el control económico completo llegará más adelante.</p>
         <div id="entrega-estado"></div>
-        <form id="entrega-form" class="cuadricula">
+        <form id="entrega-form" class="cuadricula" data-guardar-cambios>
           <div><label for="entrega-receptor">Persona que recoge *</label><input id="entrega-receptor" maxlength="120" required></div>
           <div class="campo-ancho"><label for="entrega-notas">Observaciones de entrega</label><textarea id="entrega-notas" maxlength="700" rows="3"></textarea></div>
           <div><button type="submit" class="boton-principal">Registrar entrega</button></div>
@@ -480,7 +492,7 @@
         <label><input type="checkbox" id="lab-pendientes"> Solo expedientes con documentación pendiente</label>
         <p id="lab-aviso" class="mensaje" role="status"></p>
         <div id="lab-lista" class="intervenciones-lista"></div>
-        <form id="lab-form" class="oculto">
+        <form id="lab-form" data-guardar-cambios class="oculto">
           <h3 id="lab-titulo-form">Nuevo expediente técnico</h3>
           <p id="lab-aviso-ficha" role="status"></p>
           <div id="lab-campos" class="cuadricula"></div>
@@ -494,7 +506,7 @@
         </form>
         <section id="lab-adjuntos" class="oculto">
           <h3>Fotografías y documentos</h3>
-          <form id="lab-subir">
+          <form id="lab-subir" data-guardar-cambios>
             <label for="lab-adjunto">Añadir fotografía, PDF o lectura de centralita</label>
             <input id="lab-adjunto" name="archivo" type="file" required>
             <div class="cuadricula" id="lab-meta-subida"></div>
@@ -543,7 +555,7 @@
       </div>
       <p id="agenda-mensaje" role="status" aria-live="polite"></p>
       <div class="agenda-edicion">
-        <form id="agenda-form" class="oculto">
+        <form id="agenda-form" class="oculto" data-guardar-cambios>
             <h3 id="agenda-editor-titulo" tabindex="-1">Nueva cita</h3>
             <label for="agenda-fecha-cita">Fecha de la cita</label><input type="date" id="agenda-fecha-cita" required>
             <label for="agenda-hora">Hora</label><input type="time" id="agenda-hora" value="09:00" required>
@@ -601,8 +613,9 @@
   </main>
 
   <script src="{{ url_for('static', filename='js/clientes.js') }}?v=1"></script>
-  <script src="{{ url_for('static', filename='js/app.js') }}?v=143"></script>
-  {% if 'valoracion' in permisos_economicos %}<script type="module" src="{{ url_for('static', filename='js/economia.js') }}?v=12"></script>{% endif %}
-  <script src="{{ url_for('static', filename='js/laboratorio.js') }}?v=7"></script>
+  <script src="{{ url_for('static', filename='js/app.js') }}?v=147"></script>
+  {% if 'valoracion' in permisos_economicos %}<script type="module" src="{{ url_for('static', filename='js/economia.js') }}?v=13"></script>{% endif %}
+  <script src="{{ url_for('static', filename='js/laboratorio.js') }}?v=8"></script>
+  {% include "navegacion_global.html" %}
 </body>
 </html>

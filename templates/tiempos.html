@@ -6,19 +6,21 @@
   <title>Tiempo de trabajo · ElectroGrau</title>
   <link rel="stylesheet" href="{{ url_for('static',filename='css/style.css') }}?v=138">
   <link rel="stylesheet" href="{{ url_for('static',filename='css/direccion.css') }}?v=1">
-  <script defer src="{{ url_for('static',filename='js/tiempos.js') }}?v=1"></script>
-  <script defer src="{{ url_for('static',filename='js/sesion.js') }}?v=1"></script>
+  <script defer src="{{ url_for('static',filename='js/tiempos.js') }}?v=2"></script>
+  <script defer src="{{ url_for('static',filename='js/sesion.js') }}?v=2"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/navegacion.css') }}?v=5">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/formularios.css') }}?v=1">
 </head>
 <body data-inactividad="{{ plazo_sesion }}" data-orden="{{ orden }}">
 <main class="contenedor"><section class="panel panel-direccion">
-  <header class="fila-titulo"><h1>Tiempo de trabajo · {{ numero }}</h1><a class="boton-texto" href="/?orden={{ orden }}">← Volver a la orden</a></header>
+  <header class="fila-titulo"><h1>Tiempo de trabajo · {{ numero }}</h1>{% from "botones_navegacion.html" import botones %}{{ botones(url_for('inicio', orden=orden)) }}</header>
   <p class="secundario">El cronómetro es opcional. Separa la intervención efectiva, la espera de recambios y la permanencia.</p>
   <p id="tiempo-aviso" role="status" class="mensaje"></p>
   <div id="tiempo-resumen" class="dir-indicadores"></div>
   <label for="tiempo-tipo">Tipo de tiempo</label>
   <select id="tiempo-tipo"><option>Intervención</option><option>Espera de recambios</option></select>
   <div id="tiempo-acciones" class="acciones-orden"></div>
-  <form id="tiempo-manual">
+  <form id="tiempo-manual" data-guardar-cambios>
     <h2>Registrar tiempo manual</h2>
     <div class="cuadricula"><label>Inicio<input name="inicio" type="datetime-local" required></label>
       <label>Fin<input name="fin" type="datetime-local" required></label></div>
@@ -26,5 +28,6 @@
   </form>
   <h2>Tramos registrados</h2><div id="tiempo-tramos"></div>
 </section></main>
+  {% include "navegacion_global.html" %}
 </body>
 </html>

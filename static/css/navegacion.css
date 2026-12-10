@@ -1,0 +1,41 @@
+.controles-navegacion {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:8px;
+  min-inline-size:0;
+}
+.controles-navegacion[hidden] {display:none}
+#navegacion-pantalla {max-width:1150px;margin:0 auto 12px;justify-content:flex-end}
+.navegacion-boton {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  min-inline-size:105px;
+  min-block-size:48px;
+  padding:8px 14px;
+  border:1px solid #648477;
+  border-radius:8px;
+  font-weight:800;
+  text-decoration:none;
+}
+.navegacion-boton svg {inline-size:23px;block-size:23px;flex:none}
+.navegacion-inicio {background:var(--lima);color:#101a18;border-color:var(--lima)}
+.navegacion-atras {background:#324a45;color:#edf9ed}
+.navegacion-boton:focus-visible {outline:3px solid #fff;outline-offset:2px}
+.navegacion-unificada :is(.fila-titulo .volver,#cerrar,#cerrar-consultas,#volver-estado-trabajos,#volver-clientes,#orden-volver,#rf-salir) {display:none}
+.dialogo-global {background:#172528;color:#edf9ed;border:1px solid #648477;border-radius:10px;padding:20px}
+.dialogo-global::backdrop {background:#0009}
+.aviso-global {position:fixed;z-index:91;inset:auto 12px calc(12px + env(safe-area-inset-bottom,0px)) auto;
+  max-width:min(30rem,calc(100vw - 24px));margin:0;padding:10px 14px;border:1px solid #64947a;border-radius:8px;background:#19322a;color:#fff;pointer-events:none}
+.aviso-global.error {background:#392429;border-color:#bf777d}
+[aria-invalid=true] {outline:2px solid #ff9797;outline-offset:2px}
+
+.dialogo-global {width:min(36rem,calc(100% - 24px))}
+
+@media (max-width:600px) {
+  #navegacion-pantalla {justify-content:flex-start}
+  .dialogo-global .acciones-orden {align-items:stretch}
+  .dialogo-global button {min-block-size:44px;margin:0}
+}

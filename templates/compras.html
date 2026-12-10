@@ -9,8 +9,10 @@
   <link rel="icon" href="{{ url_for('static', filename='icons/electrograu-v1-32.png') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=139">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/compras.css') }}?v=1">
-  <script defer src="{{ url_for('static', filename='js/compras.js') }}?v=4"></script>
-  <script defer src="{{ url_for('static', filename='js/sesion.js') }}?v=1"></script>
+  <script defer src="{{ url_for('static', filename='js/compras.js') }}?v=6"></script>
+  <script defer src="{{ url_for('static', filename='js/sesion.js') }}?v=2"></script>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/navegacion.css') }}?v=5">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/formularios.css') }}?v=1">
 </head>
 <body data-inactividad="{{ plazo_sesion }}">
 <main class="contenedor">
@@ -23,13 +25,13 @@
       {% set areas = [('panel','Panel de control'),('proveedores','Proveedores'),('pedidos','Compras y pedidos'),('facturas','Facturas recibidas'),('equipos','Equipamiento y herramientas'),('materiales','Inventario y consumibles'),('licencias','Licencias y suscripciones')] %}
       {% for id, nombre in areas %}
       {% if 'compras_gestion' in g.compras or id in ('panel','equipos','materiales') %}
-      <button type="button" class="boton-secundario" data-area="{{ id }}" aria-pressed="false">{{ nombre }}</button>
+      <button type="button" class="boton-secundario" data-area="{{ id }}" aria-pressed="false" disabled>{{ nombre }}</button>
       {% endif %}
       {% endfor %}
     </nav>
     <h2 id="cmp-titulo"></h2>
     <p id="cmp-inventario-propio" hidden class="secundario">Registra aquí solo existencias propias de ElectroGrau. Los módulos de clientes se gestionan desde su recepción.</p>
-    <form id="cmp-filtros" class="cuadricula">
+    <form id="cmp-filtros" class="cuadricula filtros-adaptables">
       <label data-filtro="q">Buscar<input type="search" name="q" placeholder="Nombre, referencia o número" autocomplete="off"></label>
       <label data-filtro="mes" hidden>Mes<input type="month" name="mes"></label>
       <label data-filtro="desde">Desde<input type="date" name="desde"></label>
@@ -47,5 +49,6 @@
   <p id="cmp-ficha-aviso" class="mensaje" role="status"></p>
   <div id="cmp-ficha-contenido"></div>
 </dialog>
+  {% include "navegacion_global.html" %}
 </body>
 </html>
